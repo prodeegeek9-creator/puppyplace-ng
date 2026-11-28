@@ -1979,6 +1979,16 @@ async function loadPets() {
   // Views and WhatsApp clicks come from the dashboard numbers; the list works without them
   getOverview(30).then(o=>{ _petAct=(o.pets&&o.pets.activity)||{}; renderPets(); }).catch(()=>{});
 }
+// A puppy under 5 weeks today (its age when listed plus the time since). The pet
+// page tells buyers it should stay with its mother until 6 weeks.
+function youngPup(p){
+  if(p.type!=='Dog'||p.sold_at) return false;
+  const m=String(p.age||'').toLowerCase().match(/(\d+(?:\.\d+)?)\s*(w|m|y|d)/);
+  if(!m) return false;
+  const listed={d:m[1]/7,w:+m[1],m:m[1]*4.345,y:m[1]*52}[m[2]];
+  const since=Math.max(0,(Date.now()-(Date.parse(p.created_at||'')||Date.now()))/(7*864e5));
+  return listed+since<5;
+}
 function petIssues(p){
   const out=[];
   if(photosOf(p).length<2) out.push(photosOf(p).length?'Only one photo':'No photos');
@@ -2045,7 +2055,7 @@ function renderPets(){
     <td><div style="width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--light);display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')">${ph[0]?`<img src="${escA(safeUrl(ph[0]))}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/>`:'🐾'}</div></td>
     <td style="font-weight:800"><span class="dx-link" onclick="openPetDetail('${sid(p.id)}')">${escHtml(p.breed||p.name||'—')}</span>${p.slug?` <a href="/pets/${escA(p.slug)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--orange)">↗</a>`:''}<small style="display:block;font-weight:500;color:var(--gray)">${escHtml(p.age||'')}</small></td>
     <td>${escHtml(p.type)}</td>
-    <td><span class="badge ${p.listing_type==='adoption'?'badge-new':'badge-hot'}">${p.listing_type==='adoption'?'Adoption':'For Sale'}</span>${p.active===false?'<span class="badge badge-popular" style="margin-top:4px">⏳ Pending</span>':''}${p.sold_at?`<span class="badge" style="margin-top:4px;background:#6b7280;color:#fff" title="Removed ${escA(fmtDay(new Date(Date.parse(p.sold_at)+60*864e5).toISOString()))}">${p.listing_type==='adoption'?'Adopted':'Sold'}</span>`:''}</td>
+    <td><span class="badge ${p.listing_type==='adoption'?'badge-new':'badge-hot'}">${p.listing_type==='adoption'?'Adoption':'For Sale'}</span>${p.active===false?'<span class="badge badge-popular" style="margin-top:4px">⏳ Pending</span>':''}${youngPup(p)?'<span class="badge" style="margin-top:4px;background:#fff7ed;color:#9a3412" title="Under 5 weeks old today. Buyers are told it should stay with its mother until 6 weeks.">🍼 Under 5 weeks</span>':''}${p.sold_at?`<span class="badge" style="margin-top:4px;background:#6b7280;color:#fff" title="Removed ${escA(fmtDay(new Date(Date.parse(p.sold_at)+60*864e5).toISOString()))}">${p.listing_type==='adoption'?'Adopted':'Sold'}</span>`:''}</td>
     <td style="font-weight:800">${p.listing_type==='sale'&&p.price?fmtMoney(p.price):'—'}</td>
     <td>${escHtml(p.location||'—')}${p.whatsapp?`<small style="display:block"><a href="https://wa.me/${escA(String(p.whatsapp).replace(/\D/g,''))}" target="_blank" rel="noopener" style="color:var(--orange);font-weight:700">${escHtml(p.whatsapp)}</a>${p.breeder?' · '+escHtml(p.breeder):''}</small>`:''}</td>
     <td style="font-weight:800${ph.length<2?';color:var(--red)':''}">${ph.length}</td>

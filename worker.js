@@ -3337,6 +3337,23 @@ function postedLabel(iso) {
   return `${day}, ${time}`;
 }
 
+// Puppies under YOUNG_PUPPY_WEEKS today (the age given when listed, plus the
+// time since) get advice for buyers: a puppy should stay with its mother until
+// MOTHER_WEEKS. The WhatsApp listing assistant gives sellers the same advice.
+const YOUNG_PUPPY_WEEKS = 5;
+const MOTHER_WEEKS = 6;
+function youngPuppyNote(p, weeksListed, sold, now = Date.now()) {
+  if (sold || p.type !== 'Dog' || weeksListed == null) return '';
+  const listed = Date.parse(p.created_at || '');
+  const since = Number.isFinite(listed) ? Math.max(0, (now - listed) / (7 * 864e5)) : 0;
+  const weeks = weeksListed + since;
+  if (weeks >= YOUNG_PUPPY_WEEKS) return '';
+  const ready = new Date(now + (MOTHER_WEEKS - weeks) * 7 * 864e5);
+  const date = ready.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' });
+  const age = weeks < 1 ? 'less than a week' : `about ${Math.floor(weeks)} week${Math.floor(weeks) === 1 ? '' : 's'}`;
+  return `<div class="pg-young" role="note"><b>🍼 This puppy is still very young</b>It's ${age} old. Puppies should stay with their mother until they're at least ${MOTHER_WEEKS} weeks old, so don't take this one home before then (around ${esc(date)}). You can still contact the seller now to ask questions or reserve it.</div>`;
+}
+
 function renderPetPage(p, guide = null, env = {}) {
   const postedText = postedLabel(p.created_at);
   const postedHtml = postedText ? `<div class="posted"><time datetime="${esc(new Date(p.created_at).toISOString())}">Posted ${esc(postedText)}</time></div>` : '';
@@ -3359,6 +3376,7 @@ function renderPetPage(p, guide = null, env = {}) {
   const petInfo = petBreed ? BREED_GUIDES[petBreed.slug] || null : null;
   const litterN  = Number((String(p.specs || '').match(/\b(\d{1,2})\s*(?:pups?|puppies|kittens?)\b/i) || [])[1] || 0);
   const weeks    = ageWeeks(p.age);
+  const youngHtml = youngPuppyNote(p, weeks, sold);
   const youngTitle = weeks !== null && weeks < 52
     ? ({ Dog: litterN > 1 ? 'Puppies' : 'Puppy', Cat: litterN > 1 ? 'Kittens' : 'Kitten' }[p.type] || '')
     : '';
@@ -3502,11 +3520,11 @@ function renderPetPage(p, guide = null, env = {}) {
     ? `<div class="pg-sold-note">This ${esc(youngWord)} has been ${soldLabel.toLowerCase()}.</div>
        <a class="btn-ask" href="${esc(petsPagePath(petKind, null, isAdopt))}">${I.chat}See other ${esc(petKind.type ? petKind.many : 'pets')} ${isAdopt ? 'for adoption' : 'for sale'}</a>`
     : wa
-    ? `<button type="button" class="btn-wa" data-pp-contact="whatsapp" ${contactData}>${I.wa}Contact on WhatsApp</button>
+    ? `${youngHtml}<button type="button" class="btn-wa" data-pp-contact="whatsapp" ${contactData}>${I.wa}Contact on WhatsApp</button>
        <button type="button" class="btn-ask" data-pp-contact="message" ${contactData}>${I.chat}Send a message</button>
        <p class="cta-note">Sign in once with your WhatsApp number. Messages here keep your number private.</p>
        <p class="cta-note pg-liab">PuppyPlace doesn’t own or sell this ${esc(youngWord)}. Any deal is between you and the seller, at your own risk. <a href="/terms.html#s9">Terms</a></p>`
-    : `<a class="btn-ask" href="/contact.html">${I.chat}Ask a question</a>`;
+    : `${youngHtml}<a class="btn-ask" href="/contact.html">${I.chat}Ask a question</a>`;
 
   const socials = PET_FOOTER_SOCIALS.filter(s => s.url);
   const year = new Date().getUTCFullYear();
@@ -3597,6 +3615,8 @@ svg{flex-shrink:0}
 .pg-stamp{position:absolute;top:50%;left:50%;z-index:2;transform:translate(-50%,-50%) rotate(-14deg);border:4px solid #d32f2f;color:#d32f2f;background:rgba(255,255,255,.88);font-size:42px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;padding:6px 22px;border-radius:10px;pointer-events:none}
 .pg-badge.sold,.info-badge.sold,.pg-badge.adopt.sold,.info-badge.adopt.sold{background:#6b7280;color:#fff}
 .pg-price.sold{color:#9ca3af}
+.pg-young{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:12px;padding:14px 16px;margin-bottom:14px;font-size:14px;line-height:1.55}
+.pg-young b{display:block;font-size:15px;font-weight:900;margin-bottom:2px}
 .pg-sold-note{background:#f3f4f6;color:#374151;font-weight:800;border-radius:10px;padding:14px 16px;margin-bottom:12px;text-align:center}
 .pg-main img{width:100%;height:100%;object-fit:cover;display:block}
 .pg-emoji{display:flex;align-items:center;justify-content:center;font-size:110px}
