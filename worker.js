@@ -82,6 +82,10 @@ export default {
     if (url.pathname === '/api/seller-listings' && request.method === 'POST') {
       return handleSellerListing(request, env, ctx);
     }
+    // The listing assistant checks a seller's photos are not already on a listing
+    if (url.pathname === '/api/seller-listings/photo-check' && request.method === 'POST') {
+      return handleSellerPhotoCheck(request, env);
+    }
 
     // A breed guide written by the listing assistant (a draft until approved in Admin → Breed guides)
     if (url.pathname === '/api/breed-guides' && request.method === 'POST') {
@@ -720,6 +724,35 @@ async function handleSellerListing(request, env, ctx) {
     if (dup.length) return jsonResp({ ok: true, status: 'pending', duplicate: true, id: dup[0].id, slug: dup[0].slug }, 200);
   } catch { /* fall through and save */ }
 
+  // A photo already on another listing is refused: the same pet listed twice,
+  // or someone else's photos. The assistant sends the fingerprints it got from
+  // /api/seller-listings/photo-check; any it did not are made here. If the
+  // check cannot be done (no table, wsrv down) the listing goes through, and
+  // the hourly check still flags it in Admin.
+  const given = b.photo_hashes && typeof b.photo_hashes === 'object' ? b.photo_hashes : {};
+  const hashes = [];
+  let listed = null;
+  try {
+    listed = await listedFingerprints(env);
+    for (const u of photos) {
+      let h = isFingerprint(given[u]) ? given[u] : null;
+      if (!h && /^https:\/\//i.test(String(u))) h = await fingerprintUrl(String(u)).catch(() => null);
+      hashes.push(h);
+    }
+  } catch (err) {
+    console.error('duplicate photo check skipped:', err?.message ?? err);
+  }
+  if (listed) {
+    const seen = hashes.map((h, i) => (h ? { i, m: listedMatch(h, listed) } : null)).filter((x) => x?.m);
+    if (seen.length) {
+      return jsonResp({
+        error: 'Duplicate photos',
+        details: seen.map(({ i, m }) => `photo ${i + 1} is already on PuppyPlace${m.url ? ` (${m.url})` : ''}. Send photos you took of this pet.`),
+        duplicate_photos: seen.map(({ i, m }) => ({ index: i, ...m })),
+      }, 400);
+    }
+  }
+
   const now = new Date();
   const pad = n => String(n).padStart(2, '0');
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}-${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}`;
@@ -781,6 +814,9 @@ async function handleSellerListing(request, env, ctx) {
     return jsonResp({ error: 'Could not save listing', details: [why.slice(0, 300)] }, 500);
   }
   const saved = (await ins.json())[0] || {};
+  // The fingerprints, for the stored copies: the next listing is checked against them at once.
+  const rows = imageUrls.map((url, i) => (hashes[i] && saved.id != null ? { url, pet_id: String(saved.id), hash: hashes[i] } : null)).filter(Boolean);
+  if (rows.length) ctx.waitUntil(sbJson(env, 'pet_photo_hashes?on_conflict=url', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }).catch(() => {}));
 
   if (env.SELLER_ALERT_WEBHOOK) {
     ctx.waitUntil(fetch(env.SELLER_ALERT_WEBHOOK, {
@@ -2135,7 +2171,10 @@ async function watermarkPet(env, ctx, id) {
  */
 const PHOTO_CHECK_CRON = '41 * * * *';
 const PHOTO_CHECK_BATCH = 25;
-const PHOTO_MATCH_BITS = 5; // fingerprints this close (of 64 bits) are the same photo
+// Fingerprints this close (of 64 bits) are the same photo. The same photo sent
+// again differs by 0–3 bits (a stored photo carries the watermark, one sent in
+// does not); different photos by 25 or more.
+const PHOTO_MATCH_BITS = 6;
 
 // A tiny PNG (8-bit or less, any colour type, as wsrv.nl writes it) → greyscale
 // values, row by row.
@@ -2204,11 +2243,61 @@ function hashDistance(a, b) {
   return n;
 }
 
-async function photoFingerprint(env, path) {
-  const original = `${env.SUPABASE_URL}/storage/v1/object/public/${IMG_BUCKET}/${path}`;
-  const r = await fetch(`https://wsrv.nl/?url=${encodeURIComponent(original)}&w=9&h=8&fit=fill&filt=greyscale&output=png`, { signal: AbortSignal.timeout(15000) });
+// A photo's fingerprint, from any public https link to it.
+async function fingerprintUrl(url) {
+  const r = await fetch(`https://wsrv.nl/?url=${encodeURIComponent(url)}&w=9&h=8&fit=fill&filt=greyscale&output=png`, { signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`thumbnail failed (${r.status})`);
   return dHash(await decodeTinyPng(await r.arrayBuffer()));
+}
+const photoFingerprint = (env, path) => fingerprintUrl(`${env.SUPABASE_URL}/storage/v1/object/public/${IMG_BUCKET}/${path}`);
+const isFingerprint = (h) => typeof h === 'string' && /^[0-9a-f]{16}$/.test(h);
+
+// The fingerprints of every photo now on a listing, with that listing.
+async function listedFingerprints(env) {
+  const pr = await sbJson(env, 'pets?select=id,slug,breed,active,sold_at,image_url,image_urls&limit=3000');
+  if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
+  const hr = await sbJson(env, 'pet_photo_hashes?select=url,pet_id,hash&limit=20000');
+  if (!hr.ok) throw new Error(`could not list fingerprints (${hr.status})`);
+  const on = new Map();
+  for (const p of pr.body) for (const u of petPhotos(p)) if (!on.has(u)) on.set(u, p);
+  return hr.body.filter((h) => on.get(h.url) && String(on.get(h.url).id) === String(h.pet_id)).map((h) => ({ ...h, pet: on.get(h.url) }));
+}
+
+// The listing a fingerprint matches, closest first; null when none.
+function listedMatch(hash, listed) {
+  let best = null;
+  for (const l of listed) {
+    const d = hashDistance(hash, l.hash);
+    if (d <= PHOTO_MATCH_BITS && (!best || d < best.d)) best = { d, l };
+  }
+  if (!best) return null;
+  const p = best.l.pet;
+  return { pet_id: String(p.id), slug: p.slug || null, breed: p.breed || null, live: p.active !== false, sold: Boolean(p.sold_at), url: p.slug ? `${SITE}/pets/${p.slug}` : null };
+}
+
+// POST /api/seller-listings/photo-check { photos: [https links] } →
+// { results: [{ hash, match: { slug, breed, live, sold, url } | null } | { error }] }
+// The listing assistant asks this as soon as a seller has sent their photos, to
+// warn them, and sends the hashes back with the listing (photo_hashes).
+async function handleSellerPhotoCheck(request, env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !env.SELLER_API_KEY) return jsonResp({ error: 'Server not configured' }, 503);
+  const auth = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!safeEqual(auth, String(env.SELLER_API_KEY).trim())) return jsonResp({ error: 'Unauthorized' }, 401);
+  let b;
+  try { b = await request.json(); } catch { return jsonResp({ error: 'Body must be JSON' }, 400); }
+  const photos = (Array.isArray(b?.photos) ? b.photos : []).slice(0, MAX_PHOTOS * 2);
+  if (!photos.length) return jsonResp({ error: 'No photos' }, 400);
+  let listed;
+  try { listed = await listedFingerprints(env); } catch (err) { return jsonResp({ error: 'Photo check unavailable', details: [err.message] }, 503); }
+  const results = [];
+  for (const u of photos) {
+    let link;
+    try { link = new URL(String(u)); } catch { results.push({ error: 'not a link' }); continue; }
+    if (link.protocol !== 'https:') { results.push({ error: 'not an https link' }); continue; }
+    try { const hash = await fingerprintUrl(link.toString()); results.push({ hash, match: listedMatch(hash, listed) }); }
+    catch (err) { results.push({ error: err?.message || 'failed' }); }
+  }
+  return jsonResp({ ok: true, results }, 200);
 }
 
 async function checkPhotoDuplicates(env) {
