@@ -1979,10 +1979,10 @@ async function loadPets() {
   // Views and WhatsApp clicks come from the dashboard numbers; the list works without them
   getOverview(30).then(o=>{ _petAct=(o.pets&&o.pets.activity)||{}; renderPets(); }).catch(()=>{});
 }
-// A puppy under 5 weeks today (its age when listed plus the time since). The pet
+// A puppy or kitten under 5 weeks today (its age when listed plus the time since). The pet
 // page tells buyers it should stay with its mother until 6 weeks.
 function youngPup(p){
-  if(p.type!=='Dog'||p.sold_at) return false;
+  if(!['Dog','Cat'].includes(p.type)||p.sold_at) return false;
   const m=String(p.age||'').toLowerCase().match(/(\d+(?:\.\d+)?)\s*(w|m|y|d)/);
   if(!m) return false;
   const listed={d:m[1]/7,w:+m[1],m:m[1]*4.345,y:m[1]*52}[m[2]];

@@ -3337,13 +3337,15 @@ function postedLabel(iso) {
   return `${day}, ${time}`;
 }
 
-// Puppies under YOUNG_PUPPY_WEEKS today (the age given when listed, plus the
-// time since) get advice for buyers: a puppy should stay with its mother until
-// MOTHER_WEEKS. The WhatsApp listing assistant gives sellers the same advice.
+// Puppies and kittens under YOUNG_PUPPY_WEEKS today (the age given when listed,
+// plus the time since) get advice for buyers: they should stay with their
+// mother until MOTHER_WEEKS. The WhatsApp listing assistant gives sellers the
+// same advice.
 const YOUNG_PUPPY_WEEKS = 5;
 const MOTHER_WEEKS = 6;
 function youngPuppyNote(p, weeksListed, sold, now = Date.now()) {
-  if (sold || p.type !== 'Dog' || weeksListed == null) return '';
+  if (sold || !['Dog', 'Cat'].includes(p.type) || weeksListed == null) return '';
+  const [one, many] = p.type === 'Cat' ? ['kitten', 'Kittens'] : ['puppy', 'Puppies'];
   const listed = Date.parse(p.created_at || '');
   const since = Number.isFinite(listed) ? Math.max(0, (now - listed) / (7 * 864e5)) : 0;
   const weeks = weeksListed + since;
@@ -3351,7 +3353,7 @@ function youngPuppyNote(p, weeksListed, sold, now = Date.now()) {
   const ready = new Date(now + (MOTHER_WEEKS - weeks) * 7 * 864e5);
   const date = ready.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' });
   const age = weeks < 1 ? 'less than a week' : `about ${Math.floor(weeks)} week${Math.floor(weeks) === 1 ? '' : 's'}`;
-  return `<div class="pg-young" role="note"><b>🍼 This puppy is still very young</b>It's ${age} old. Puppies should stay with their mother until they're at least ${MOTHER_WEEKS} weeks old, so don't take this one home before then (around ${esc(date)}). You can still contact the seller now to ask questions or reserve it.</div>`;
+  return `<div class="pg-young" role="note"><b>🍼 This ${one} is still very young</b>It's ${age} old. ${many} should stay with their mother until they're at least ${MOTHER_WEEKS} weeks old, so don't take this one home before then (around ${esc(date)}). You can still contact the seller now to ask questions or reserve it.</div>`;
 }
 
 function renderPetPage(p, guide = null, env = {}) {
