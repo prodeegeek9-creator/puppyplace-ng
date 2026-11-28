@@ -616,6 +616,11 @@ async function handleHeroUpload(request, url, env, ctx) {
 const PET_TYPES = ['Dog', 'Cat', 'Bird', 'Rabbit', 'Fish', 'Guinea Pig', 'Reptile', 'Other'];
 const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
 const MAX_PHOTOS = 6;
+// Photos of the parents (or a mating photo), sent apart by the listing
+// assistant: stored as seller-pets/<slug>-parent-N, after the pet's own photos,
+// and checked for repeats like them (a new litter means new photos).
+const MAX_PARENT_PHOTOS = 2;
+const PARENT_PHOTO = /-parent-\d+(?:-wm)?\.[a-z]+(?:\?|$)/i;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024; // Vendwyze's own limit, so a photo it took is never refused here
 
 // Nigerian numbers become +234…; other international numbers keep their digits
@@ -698,6 +703,7 @@ async function handleSellerListing(request, env, ctx) {
   const breed = cleanText(b.breed, 80);
   const whatsapp = normalizeWhatsapp(b.whatsapp);
   const photos = Array.isArray(b.photos) ? b.photos.filter(Boolean) : [];
+  const parentPhotos = Array.isArray(b.parent_photos) ? b.parent_photos.filter(Boolean) : [];
   const type = PET_TYPES.find(t => t.toLowerCase() === String(b.type || 'Dog').trim().toLowerCase()) || 'Other';
   const listingType = String(b.listing_type || 'sale').toLowerCase() === 'adoption' ? 'adoption' : 'sale';
   const price = b.price === undefined || b.price === null || b.price === '' ? null : Number(String(b.price).replace(/[^\d.]/g, ''));
@@ -707,6 +713,7 @@ async function handleSellerListing(request, env, ctx) {
   if (!whatsapp) errors.push('whatsapp must be a valid phone number');
   if (!photos.length) errors.push('at least one photo is required');
   if (photos.length > MAX_PHOTOS) errors.push(`at most ${MAX_PHOTOS} photos`);
+  if (parentPhotos.length > MAX_PARENT_PHOTOS) errors.push(`at most ${MAX_PARENT_PHOTOS} photos of the parents`);
   if (listingType === 'sale' && price !== null && !(price >= 0)) errors.push('price must be a number');
   if (errors.length) return jsonResp({ error: 'Invalid listing', details: errors }, 400);
 
@@ -730,11 +737,13 @@ async function handleSellerListing(request, env, ctx) {
   // check cannot be done (no table, wsrv down) the listing goes through, and
   // the hourly check still flags it in Admin.
   const given = b.photo_hashes && typeof b.photo_hashes === 'object' ? b.photo_hashes : {};
+  const allPhotos = [...photos, ...parentPhotos];
+  const photoLabel = (i) => (i < photos.length ? `photo ${i + 1}` : `parent photo ${i - photos.length + 1}`);
   const hashes = [];
   let listed = null;
   try {
     listed = await listedFingerprints(env);
-    for (const u of photos) {
+    for (const u of allPhotos) {
       let h = isFingerprint(given[u]) ? given[u] : null;
       if (!h && /^https:\/\//i.test(String(u))) h = await fingerprintUrl(String(u)).catch(() => null);
       hashes.push(h);
@@ -747,7 +756,7 @@ async function handleSellerListing(request, env, ctx) {
     if (seen.length) {
       return jsonResp({
         error: 'Duplicate photos',
-        details: seen.map(({ i, m }) => `photo ${i + 1} is already on PuppyPlace${m.url ? ` (${m.url})` : ''}. Send photos you took of this pet.`),
+        details: seen.map(({ i, m }) => `${photoLabel(i)} is already on PuppyPlace${m.url ? ` (${m.url})` : ''}. ${i < photos.length ? 'Send photos you took of this pet.' : 'Send new photos of the parents, or a mating photo.'}`),
         duplicate_photos: seen.map(({ i, m }) => ({ index: i, ...m })),
       }, 400);
     }
@@ -768,6 +777,14 @@ async function handleSellerListing(request, env, ctx) {
         return jsonResp({ error: 'Could not save the photo', details: [`photo ${i + 1}: ${e.message}`] }, 502);
       }
       return jsonResp({ error: 'Invalid listing', details: [`photo ${i + 1}: ${e.message}`] }, 400);
+    }
+  }
+  for (let i = 0; i < parentPhotos.length; i++) {
+    try {
+      imageUrls.push(await storeSellerPhoto(parentPhotos[i], `seller-pets/${slug}-parent-${i + 1}`, env));
+    } catch (e) {
+      // A parent photo that can't be saved is left out; the listing still goes.
+      console.error('parent photo not stored:', e.message);
     }
   }
   shrinkLater(ctx, env, imageUrls);
@@ -815,7 +832,12 @@ async function handleSellerListing(request, env, ctx) {
   }
   const saved = (await ins.json())[0] || {};
   // The fingerprints, for the stored copies: the next listing is checked against them at once.
-  const rows = imageUrls.map((url, i) => (hashes[i] && saved.id != null ? { url, pet_id: String(saved.id), hash: hashes[i] } : null)).filter(Boolean);
+  const rows = imageUrls.map((url, i) => {
+    // A parent photo is stored as -parent-N: its fingerprint is after the pet's own.
+    const n = Number((/-parent-(\d+)/.exec(url) || [])[1]);
+    const h = n ? hashes[photos.length + n - 1] : hashes[i];
+    return h && saved.id != null ? { url, pet_id: String(saved.id), hash: h } : null;
+  }).filter(Boolean);
   if (rows.length) ctx.waitUntil(sbJson(env, 'pet_photo_hashes?on_conflict=url', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }).catch(() => {}));
 
   if (env.SELLER_ALERT_WEBHOOK) {
@@ -1236,7 +1258,7 @@ function cleanChanges(c, env) {
     const ours = `${env.SUPABASE_URL}/storage/v1/object/public/hero-images/`;
     const list = Array.isArray(c.image_urls) ? c.image_urls.filter((u) => typeof u === 'string') : [];
     if (!list.length) errors.push('Keep at least one photo.');
-    else if (list.length > MAX_PHOTOS) errors.push(`At most ${MAX_PHOTOS} photos.`);
+    else if (list.length > MAX_PHOTOS + MAX_PARENT_PHOTOS) errors.push(`At most ${MAX_PHOTOS + MAX_PARENT_PHOTOS} photos.`);
     else if (list.some((u) => !u.startsWith(ours))) errors.push('Photos must be uploaded here.');
     else out.image_urls = [...new Set(list)];
   }
@@ -3719,11 +3741,12 @@ function renderPetPage(p, guide = null, env = {}) {
         ${stampHtml}
         <button class="pg-heart" id="pgHeart" aria-label="Save pet" aria-pressed="false">${I.heart}</button>
         <span class="pg-badge${isAdopt ? ' adopt' : ''}${sold ? ' sold' : ''}">${sold ? soldLabel : isAdopt ? 'Adoption' : 'For Sale'}</span>
+        <span class="pg-ptag main" id="pgParentTag"${PARENT_PHOTO.test(imgs[0]) ? '' : ' hidden'}>The parents</span>
         ${imgs.length > 1 ? `<button class="pg-arrow l" onclick="pgNav(-1)" aria-label="Previous photo">${I.left}</button><button class="pg-arrow r" onclick="pgNav(1)" aria-label="Next photo">${I.right}</button>` : ''}
       </div>
       ${imgs.length > 1 ? `<div class="pg-thumbs-row">
         <button class="pg-tarrow" onclick="pgThumbs(-1)" aria-label="Scroll photos left">${I.left}</button>
-        <div class="pg-thumbs" id="pgThumbs">${imgs.map((u, i) => `<button class="pg-thumb${i === 0 ? ' on' : ''}" onclick="pgGo(${i})" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"/></button>`).join('')}</div>
+        <div class="pg-thumbs" id="pgThumbs">${imgs.map((u, i) => `<button class="pg-thumb${i === 0 ? ' on' : ''}" onclick="pgGo(${i})" aria-label="Photo ${i + 1}${PARENT_PHOTO.test(u) ? ', the parents' : ''}"><img src="${esc(u)}" alt="" loading="lazy"/>${PARENT_PHOTO.test(u) ? '<span class="pg-ptag">Parent</span>' : ''}</button>`).join('')}</div>
         <button class="pg-tarrow" onclick="pgThumbs(1)" aria-label="Scroll photos right">${I.right}</button>
       </div>` : ''}`
     : `<div class="pg-main pg-emoji${sold ? ' sold' : ''}" style="background:${bg}">${emoji}
@@ -3787,6 +3810,7 @@ function renderPetPage(p, guide = null, env = {}) {
   function show(){
     if(!img)return;
     img.src=imgs[idx];
+    var pt=document.getElementById('pgParentTag');if(pt)pt.hidden=!/-parent-\\d+(?:-wm)?\\.[a-z]+(?:\\?|$)/i.test(imgs[idx]);
     var th=document.querySelectorAll('.pg-thumb');
     th.forEach(function(t,i){t.classList.toggle('on',i===idx);});
     if(th[idx])th[idx].scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
@@ -3878,6 +3902,9 @@ svg{flex-shrink:0}
 .pg-badge.adopt{background:var(--green)}
 .pg-arrow{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;border:none;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .pg-arrow.l{left:8px}.pg-arrow.r{right:8px}
+.pg-thumb{position:relative}
+.pg-ptag{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:10px;font-weight:800;border-radius:4px;padding:2px 5px;line-height:1.2}
+.pg-ptag.main{left:auto;right:14px;bottom:14px;font-size:12.5px;padding:5px 10px;border-radius:999px}
 .pg-thumbs-row{display:flex;align-items:center;gap:10px;margin-top:14px}
 .pg-tarrow{width:32px;height:32px;border-radius:50%;border:none;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.12);flex-shrink:0}
 .pg-thumbs{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;padding:2px}
