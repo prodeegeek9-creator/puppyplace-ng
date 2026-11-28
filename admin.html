@@ -1981,6 +1981,10 @@ async function loadPets() {
 }
 // A puppy or kitten under 5 weeks today (its age when listed plus the time since). The pet
 // page tells buyers it should stay with its mother until 6 weeks.
+// Other listings this pet's photos were seen on (worker.js → DOUBLE LISTINGS), that still exist.
+function dupesOf(p){
+  return (Array.isArray(p.photo_dupes)?p.photo_dupes:[]).filter(d=>d&&_pets.some(x=>String(x.id)===String(d.pet_id)));
+}
 function youngPup(p){
   if(!['Dog','Cat'].includes(p.type)||p.sold_at) return false;
   const m=String(p.age||'').toLowerCase().match(/(\d+(?:\.\d+)?)\s*(w|m|y|d)/);
@@ -2055,7 +2059,7 @@ function renderPets(){
     <td><div style="width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--light);display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')">${ph[0]?`<img src="${escA(safeUrl(ph[0]))}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/>`:'🐾'}</div></td>
     <td style="font-weight:800"><span class="dx-link" onclick="openPetDetail('${sid(p.id)}')">${escHtml(p.breed||p.name||'—')}</span>${p.slug?` <a href="/pets/${escA(p.slug)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--orange)">↗</a>`:''}<small style="display:block;font-weight:500;color:var(--gray)">${escHtml(p.age||'')}</small></td>
     <td>${escHtml(p.type)}</td>
-    <td><span class="badge ${p.listing_type==='adoption'?'badge-new':'badge-hot'}">${p.listing_type==='adoption'?'Adoption':'For Sale'}</span>${p.active===false?'<span class="badge badge-popular" style="margin-top:4px">⏳ Pending</span>':''}${youngPup(p)?'<span class="badge" style="margin-top:4px;background:#fff7ed;color:#9a3412" title="Under 5 weeks old today. Buyers are told it should stay with its mother until 6 weeks.">🍼 Under 5 weeks</span>':''}${p.sold_at?`<span class="badge" style="margin-top:4px;background:#6b7280;color:#fff" title="Removed ${escA(fmtDay(new Date(Date.parse(p.sold_at)+60*864e5).toISOString()))}">${p.listing_type==='adoption'?'Adopted':'Sold'}</span>`:''}</td>
+    <td><span class="badge ${p.listing_type==='adoption'?'badge-new':'badge-hot'}">${p.listing_type==='adoption'?'Adoption':'For Sale'}</span>${p.active===false?'<span class="badge badge-popular" style="margin-top:4px">⏳ Pending</span>':''}${dupesOf(p).length?`<span class="badge" style="margin-top:4px;background:#fef2f2;color:#b91c1c;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')" title="A photo here is already on another listing">📸 Photo used before</span>`:''}${youngPup(p)?'<span class="badge" style="margin-top:4px;background:#fff7ed;color:#9a3412" title="Under 5 weeks old today. Buyers are told it should stay with its mother until 6 weeks.">🍼 Under 5 weeks</span>':''}${p.sold_at?`<span class="badge" style="margin-top:4px;background:#6b7280;color:#fff" title="Removed ${escA(fmtDay(new Date(Date.parse(p.sold_at)+60*864e5).toISOString()))}">${p.listing_type==='adoption'?'Adopted':'Sold'}</span>`:''}</td>
     <td style="font-weight:800">${p.listing_type==='sale'&&p.price?fmtMoney(p.price):'—'}</td>
     <td>${escHtml(p.location||'—')}${p.whatsapp?`<small style="display:block"><a href="https://wa.me/${escA(String(p.whatsapp).replace(/\D/g,''))}" target="_blank" rel="noopener" style="color:var(--orange);font-weight:700">${escHtml(p.whatsapp)}</a>${p.breeder?' · '+escHtml(p.breeder):''}</small>`:''}</td>
     <td style="font-weight:800${ph.length<2?';color:var(--red)':''}">${ph.length}</td>
@@ -2080,6 +2084,7 @@ function openPetDetail(id){
     <div class="dx-modal-h"><div><div class="dx-modal-t">${escHtml(p.breed||p.name||'Pet')}${p.name&&p.breed?` <small style="font-weight:600;color:var(--gray)">${escHtml(p.name)}</small>`:''}</div>
       <div class="dx-sub">${p.active===false?'⏳ Waiting for approval, hidden from buyers':'✅ Live on the site'} · added ${escHtml(fmtWhen(p.created_at))} (${escHtml(ago(p.created_at))})</div></div><button class="dx-x" onclick="closePetDetail()">✕</button></div>
     ${iss.length?`<div class="dx-warn">To fix before or after publishing: ${escHtml(iss.join(' · '))}</div>`:''}
+    ${dupesOf(p).length?`<div class="dx-warn" style="background:#fef2f2;color:#991b1b">📸 Possible double listing: ${dupesOf(p).length===1?'a photo here is':'photos here are'} already on ${dupesOf(p).map(d=>`<span class="dx-link" onclick="openPetDetail('${sid(d.pet_id)}')">${escHtml(d.breed||'another listing')}</span>`).join(', ')}. Check it isn't the same pet listed twice, or someone else's photos.</div>`:''}
     <div class="dx-gal">${ph.length?ph.map((u,i)=>`<a href="${escA(safeUrl(u))}" target="_blank" rel="noopener" title="Photo ${i+1}${i===0?' (main photo)':''}"><img src="${escA(safeUrl(u))}" loading="lazy" alt="Photo ${i+1}"/></a>`).join(''):'<div class="dx-empty">No photos</div>'}</div>
     <div class="dx-facts">
       ${fact('Type',escHtml(p.type))}${fact('Listing',p.listing_type==='adoption'?'Adoption (free)':'For sale')}

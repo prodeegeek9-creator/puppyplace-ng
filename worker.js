@@ -6,6 +6,14 @@ import { BREED_GUIDES, FACT_LABELS } from './breeds/index.js';
 export default {
   // Nightly (wrangler.jsonc → triggers): clear posted social videos out of storage.
   async scheduled(event, env, ctx) {
+    // Hourly (wrangler.jsonc → triggers): fingerprint new pet photos and flag double listings.
+    if (event.cron === PHOTO_CHECK_CRON) {
+      ctx.waitUntil(checkPhotoDuplicates(cleanEnv(env)).then(
+        (r) => console.log(`photo check: ${r.hashed} photos fingerprinted, ${r.flagged} listings flagged, ${r.left} left`),
+        (err) => console.error('photo check failed:', err?.message ?? err),
+      ));
+      return;
+    }
     ctx.waitUntil(deleteOldVideos(cleanEnv(env)).then(
       (r) => console.log(`old videos: ${r.deleted} deleted (${Math.round(r.bytes / 1e6)} MB), ${r.kept} kept`),
       (err) => console.error('old videos not deleted:', err?.message ?? err),
@@ -2111,6 +2119,158 @@ async function watermarkPet(env, ctx, id) {
   }
   shrinkLater(ctx, env, saved);
   return { id, marked: swap.size, failed: failures.length, ...(failures.length ? { error: failures[0] } : {}) };
+}
+
+/* ── DOUBLE LISTINGS ─────────────────────────────────────────────────────
+ * Every hour, pet photos not fingerprinted yet get a fingerprint: a 64-bit
+ * difference hash (dHash) of a 9×8 greyscale copy, made by wsrv.nl from the
+ * stored photo. It stays nearly the same when a photo is resized or
+ * recompressed (as WhatsApp does), so the same photo sent again matches even
+ * though the file differs. Photos of listings waiting for approval go first.
+ * A listing with a photo that matches one on an older listing gets
+ * photo_dupes (shown in Admin → Pets), and the owner is told on WhatsApp when
+ * it is still waiting for approval. At most PHOTO_CHECK_BATCH photos a run,
+ * within the Workers free plan's 50 subrequests; the older photos are done
+ * over the first runs. Table: supabase/photo_hashes.sql.
+ */
+const PHOTO_CHECK_CRON = '41 * * * *';
+const PHOTO_CHECK_BATCH = 25;
+const PHOTO_MATCH_BITS = 5; // fingerprints this close (of 64 bits) are the same photo
+
+// A tiny PNG (8-bit or less, any colour type, as wsrv.nl writes it) → greyscale
+// values, row by row.
+async function decodeTinyPng(buf) {
+  const bytes = new Uint8Array(buf);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0) !== 0x89504e47) throw new Error('not a PNG');
+  let p = 8, w = 0, h = 0, depth = 0, ctype = 0, plte = null;
+  const idat = [];
+  while (p + 8 <= bytes.length) {
+    const len = dv.getUint32(p);
+    const type = String.fromCharCode(...bytes.subarray(p + 4, p + 8));
+    const data = bytes.subarray(p + 8, p + 8 + len);
+    if (type === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); depth = data[8]; ctype = data[9]; if (data[12]) throw new Error('interlaced PNG'); }
+    else if (type === 'PLTE') plte = data.slice();
+    else if (type === 'IDAT') idat.push(data.slice());
+    else if (type === 'IEND') break;
+    p += 12 + len;
+  }
+  const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ctype];
+  if (!w || !h || !ch || depth > 8) throw new Error('unsupported PNG');
+  const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const bpp = Math.max(1, (ch * depth) >> 3); // bytes per pixel, for the filters
+  const stride = Math.ceil((w * ch * depth) / 8);
+  const lines = new Uint8Array(stride * h);
+  let prev = new Uint8Array(stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    const src = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const cur = lines.subarray(y * stride, (y + 1) * stride);
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+      let add = 0;
+      if (f === 1) add = a; else if (f === 2) add = b; else if (f === 3) add = (a + b) >> 1;
+      else if (f === 4) { const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c); add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      cur[i] = (src[i] + add) & 255;
+    }
+    prev = cur;
+  }
+  const sample = (y, x, k) => {
+    // The k-th sample of pixel x on row y, unpacking sub-byte depths.
+    const bit = (x * ch + k) * depth;
+    const v = depth === 8 ? lines[y * stride + (bit >> 3)] : (lines[y * stride + (bit >> 3)] >> (8 - depth - (bit & 7))) & ((1 << depth) - 1);
+    return depth === 8 || ctype === 3 ? v : Math.round((v * 255) / ((1 << depth) - 1));
+  };
+  const grey = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (ctype === 3) { const i = sample(y, x, 0) * 3; grey.push(0.299 * plte[i] + 0.587 * plte[i + 1] + 0.114 * plte[i + 2]); }
+    else if (ch <= 2) grey.push(sample(y, x, 0));
+    else grey.push(0.299 * sample(y, x, 0) + 0.587 * sample(y, x, 1) + 0.114 * sample(y, x, 2));
+  }
+  return { w, h, grey };
+}
+
+// 9×8 greyscale values → the 64-bit difference hash, as 16 hex characters.
+function dHash({ w, h, grey }) {
+  if (w !== 9 || h !== 8) throw new Error(`expected 9×8, got ${w}×${h}`);
+  let bits = 0n;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits = (bits << 1n) | (grey[y * 9 + x] > grey[y * 9 + x + 1] ? 1n : 0n);
+  return bits.toString(16).padStart(16, '0');
+}
+
+function hashDistance(a, b) {
+  let x = BigInt('0x' + a) ^ BigInt('0x' + b), n = 0;
+  while (x) { n += Number(x & 1n); x >>= 1n; }
+  return n;
+}
+
+async function photoFingerprint(env, path) {
+  const original = `${env.SUPABASE_URL}/storage/v1/object/public/${IMG_BUCKET}/${path}`;
+  const r = await fetch(`https://wsrv.nl/?url=${encodeURIComponent(original)}&w=9&h=8&fit=fill&filt=greyscale&output=png`, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`thumbnail failed (${r.status})`);
+  return dHash(await decodeTinyPng(await r.arrayBuffer()));
+}
+
+async function checkPhotoDuplicates(env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
+  const pr = await sbJson(env, 'pets?select=id,slug,breed,active,created_at,image_url,image_urls,photo_dupes&order=created_at.desc&limit=3000');
+  if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
+  const hr = await sbJson(env, 'pet_photo_hashes?select=url,pet_id,hash&limit=20000');
+  if (!hr.ok) throw new Error(`could not list fingerprints (${hr.status}); run supabase/photo_hashes.sql`);
+  const pets = pr.body;
+  const byId = new Map(pets.map((p) => [String(p.id), p]));
+  // Each photo now on a listing, by its link; fingerprints of photos no longer on one are ignored.
+  const owner = new Map();
+  for (const p of pets) for (const u of petPhotos(p)) if (storedPhotoPath(env, u) && !owner.has(u)) owner.set(u, String(p.id));
+  const known = new Map(hr.body.filter((h) => owner.get(h.url) === String(h.pet_id)).map((h) => [h.url, h]));
+
+  const order = [...pets.filter((p) => p.active === false), ...pets.filter((p) => p.active !== false)];
+  const todo = [];
+  for (const p of order) for (const u of petPhotos(p)) {
+    const path = storedPhotoPath(env, u);
+    if (path && IMG_RESIZABLE.test(path) && !known.has(u) && owner.get(u) === String(p.id)) todo.push({ url: u, path, pet_id: String(p.id) });
+  }
+  const batch = todo.slice(0, PHOTO_CHECK_BATCH);
+  const fresh = [];
+  for (const t of batch) {
+    try { fresh.push({ url: t.url, pet_id: t.pet_id, hash: await photoFingerprint(env, t.path) }); }
+    catch (err) { console.error('fingerprint failed:', t.path, err?.message ?? err); }
+  }
+  if (fresh.length) {
+    const ins = await sbJson(env, 'pet_photo_hashes?on_conflict=url', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(fresh) });
+    if (!ins.ok) throw new Error(`could not save fingerprints (${ins.status})`);
+  }
+
+  // A new photo matching one on an OLDER listing flags the newer listing.
+  const all = [...known.values(), ...fresh];
+  const older = (a, b) => (Date.parse(a.created_at) || 0) < (Date.parse(b.created_at) || 0) || (a.created_at === b.created_at && String(a.id) < String(b.id));
+  const found = new Map();
+  for (const f of fresh) {
+    const pet = byId.get(f.pet_id);
+    for (const o of all) {
+      if (o.pet_id === f.pet_id || hashDistance(o.hash, f.hash) > PHOTO_MATCH_BITS) continue;
+      const other = byId.get(String(o.pet_id));
+      if (!other || !older(other, pet)) continue;
+      const list = found.get(f.pet_id) ?? [];
+      if (!list.some((d) => d.pet_id === String(other.id))) list.push({ url: f.url, pet_id: String(other.id), slug: other.slug || null, breed: other.breed || null });
+      found.set(f.pet_id, list);
+    }
+  }
+  let flagged = 0;
+  for (const [id, list] of found) {
+    const pet = byId.get(id);
+    const before = Array.isArray(pet.photo_dupes) ? pet.photo_dupes : [];
+    const merged = [...before, ...list.filter((d) => !before.some((b) => b.pet_id === d.pet_id))];
+    if (merged.length === before.length) continue;
+    const up = await sbJson(env, `pets?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photo_dupes: merged }) });
+    if (!up.ok) { console.error('could not flag pet', id, up.status); continue; }
+    flagged++;
+    if (pet.active === false) {
+      const others = list.map((d) => `*${d.breed || 'a pet'}*${d.slug ? ` (${SITE}/pets/${d.slug})` : ''}`).join(', ');
+      await sendWhatsApp(env, { to: 'owner', text: `📸 Possible double listing: the new *${pet.breed || 'pet'}* listing waiting for approval uses a photo already on ${others}. Check before approving: Admin → Pets.` });
+    }
+  }
+  return { hashed: fresh.length, flagged, left: Math.max(0, todo.length - batch.length) };
 }
 
 // POST /api/admin/watermark-photos { token, action: 'list' } → { pets: [ids], photos }

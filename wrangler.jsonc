@@ -20,7 +20,9 @@
   ],
   // Every night at 03:17 UTC (04:17 in Lagos): worker.js `scheduled` deletes
   // social videos that were posted more than three days ago.
+  // Every hour at :41: fingerprint new pet photos and flag double listings
+  // (worker.js → DOUBLE LISTINGS).
   "triggers": {
-    "crons": ["17 3 * * *"]
+    "crons": ["17 3 * * *", "41 * * * *"]
   }
 }
