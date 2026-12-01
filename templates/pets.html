@@ -140,6 +140,8 @@ svg{flex-shrink:0}
 .pt-badge{position:absolute;top:12px;left:12px;font-size:10px;font-weight:700;padding:4px 10px;border-radius:50px;color:#fff;text-transform:uppercase;letter-spacing:.02em;background:var(--orange)}
 .pt-badge.adopt{background:var(--green)}
 .pt-badge.sold,.pt-badge.adopt.sold{background:#6b7280}
+.pt-feat{position:absolute;left:12px;bottom:12px;font-size:10.5px;font-weight:800;padding:4px 10px;border-radius:50px;background:#f5b400;color:#3b2a00;text-transform:uppercase;letter-spacing:.02em;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.pet-card.featured{box-shadow:0 0 0 2px #f5b400,0 6px 18px rgba(245,180,0,.18)}
 .pet-card.sold .pt-img img,.pet-card.sold .pt-img>span:first-child{filter:grayscale(1);opacity:.55}
 .pet-card.sold .pt-body{opacity:.6}
 .pt-stamp{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-14deg);border:3px solid #d32f2f;color:#d32f2f;background:rgba(255,255,255,.88);font-size:24px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;padding:3px 14px;border-radius:8px;pointer-events:none}
@@ -516,7 +518,7 @@ svg{flex-shrink:0}
 <script type="application/json" id="petsData">{{PETS_JSON}}</script>
 <script type="application/json" id="presetData">{{PRESET_JSON}}</script>
 <script type="module">
-import { renderPetCard, genderOf, ageWeeks, MAIN_TYPES } from '/pet-cards.js';
+import { renderPetCard, genderOf, ageWeeks, isFeatured, MAIN_TYPES } from '/pet-cards.js';
 
 // The worker puts every live listing and this page's preset (pet type, city,
 // adoption, breed) into the page, so nothing is fetched here
@@ -592,8 +594,8 @@ function render() {
       : (isPresetOnly() ? PRESET.emptyHtml : '<div class="pet-grid-empty"><div class="ico">🐾</div><div>No pets match your filters.</div><a class="sell-pill" href="/sell-my-dog.html">🐶 Selling a dog? List it free →</a></div>');
     return;
   }
-  // Sold pets after the ones still available, whatever the sort.
-  pets = [...pets.filter(p => !p.sold_at), ...pets.filter(p => p.sold_at)];
+  // Featured pets first, sold ones last, whatever the sort.
+  pets = [...pets.filter(p => isFeatured(p)), ...pets.filter(p => !p.sold_at && !isFeatured(p)), ...pets.filter(p => p.sold_at)];
   grid.innerHTML = pets.map(p => renderPetCard(p, _saved.includes(p.id))).join('');
 }
 

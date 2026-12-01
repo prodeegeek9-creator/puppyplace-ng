@@ -2059,7 +2059,7 @@ function renderPets(){
     <td><div style="width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--light);display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')">${ph[0]?`<img src="${escA(safeUrl(ph[0]))}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/>`:'🐾'}</div></td>
     <td style="font-weight:800"><span class="dx-link" onclick="openPetDetail('${sid(p.id)}')">${escHtml(p.breed||p.name||'—')}</span>${p.slug?` <a href="/pets/${escA(p.slug)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--orange)">↗</a>`:''}<small style="display:block;font-weight:500;color:var(--gray)">${escHtml(p.age||'')}</small></td>
     <td>${escHtml(p.type)}</td>
-    <td><span class="badge ${p.listing_type==='adoption'?'badge-new':'badge-hot'}">${p.listing_type==='adoption'?'Adoption':'For Sale'}</span>${p.active===false?'<span class="badge badge-popular" style="margin-top:4px">⏳ Pending</span>':''}${dupesOf(p).length?`<span class="badge" style="margin-top:4px;background:#fef2f2;color:#b91c1c;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')" title="A photo here is already on another listing">📸 Photo used before</span>`:''}${youngPup(p)?'<span class="badge" style="margin-top:4px;background:#fff7ed;color:#9a3412" title="Under 5 weeks old today. Buyers are told it should stay with its mother until 6 weeks.">🍼 Under 5 weeks</span>':''}${p.sold_at?`<span class="badge" style="margin-top:4px;background:#6b7280;color:#fff" title="Removed ${escA(fmtDay(new Date(Date.parse(p.sold_at)+60*864e5).toISOString()))}">${p.listing_type==='adoption'?'Adopted':'Sold'}</span>`:''}</td>
+    <td><span class="badge ${p.listing_type==='adoption'?'badge-new':'badge-hot'}">${p.listing_type==='adoption'?'Adoption':'For Sale'}</span>${p.active===false?'<span class="badge badge-popular" style="margin-top:4px">⏳ Pending</span>':''}${featuredNow(p)?`<span class="badge" style="margin-top:4px;background:#fff6d6;color:#7a5a00" title="Shown first on the site, with a Featured badge">⭐ Featured until ${escHtml(fmtDay(p.featured_until))}</span>`:''}${dupesOf(p).length?`<span class="badge" style="margin-top:4px;background:#fef2f2;color:#b91c1c;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')" title="A photo here is already on another listing">📸 Photo used before</span>`:''}${youngPup(p)?'<span class="badge" style="margin-top:4px;background:#fff7ed;color:#9a3412" title="Under 5 weeks old today. Buyers are told it should stay with its mother until 6 weeks.">🍼 Under 5 weeks</span>':''}${p.sold_at?`<span class="badge" style="margin-top:4px;background:#6b7280;color:#fff" title="Removed ${escA(fmtDay(new Date(Date.parse(p.sold_at)+60*864e5).toISOString()))}">${p.listing_type==='adoption'?'Adopted':'Sold'}</span>`:''}</td>
     <td style="font-weight:800">${p.listing_type==='sale'&&p.price?fmtMoney(p.price):'—'}</td>
     <td>${escHtml(p.location||'—')}${p.whatsapp?`<small style="display:block"><a href="https://wa.me/${escA(String(p.whatsapp).replace(/\D/g,''))}" target="_blank" rel="noopener" style="color:var(--orange);font-weight:700">${escHtml(p.whatsapp)}</a>${p.breeder?' · '+escHtml(p.breeder):''}</small>`:''}</td>
     <td style="font-weight:800${ph.length<2?';color:var(--red)':''}">${ph.length}</td>
@@ -2068,6 +2068,7 @@ function renderPets(){
     <td><div class="action-btns">
       ${p.active===false?`<button class="act-btn" title="Approve and publish" onclick="approvePet('${sid(p.id)}')">✅</button>`:''}
       ${p.active!==false?`<button class="act-btn" title="${p.sold_at?'Mark as available again':'Mark as sold: stamped SOLD, removed after 30 days'}" onclick="markPetSold('${sid(p.id)}',${p.sold_at?'false':'true'})">${p.sold_at?'↩️':'🏷️'}</button>`:''}
+      ${p.active!==false&&!p.sold_at?`<button class="act-btn" title="${featuredNow(p)?'Featured until '+escA(fmtDay(p.featured_until))+': click to stop':'Feature: shown first with a Featured badge'}" onclick="featurePet('${sid(p.id)}')" style="${featuredNow(p)?'background:#fff6d6':''}">⭐</button>`:''}
       <button class="act-btn" title="Details" onclick="openPetDetail('${sid(p.id)}')">👁️</button>
       <button class="act-btn" onclick="editPet('${sid(p.id)}')">✏️</button>
       <button class="act-btn del" onclick="deletePetById('${sid(p.id)}')">🗑️</button>
@@ -2509,6 +2510,27 @@ async function approvePet(id) {
   try{ await adminApi('/api/admin/pets',{action:'set_active',id,active:true}); }
   catch(error){ showToast('❌ '+error.message,'error'); return; }
   showToast('✅ Published. A seller who listed on WhatsApp is told within a minute','success');
+  loadPets();
+}
+// Featured: shown first on the pet pages and home page, with a badge, until featured_until.
+function featuredNow(p){ return !p.sold_at&&p.featured_until&&Date.parse(p.featured_until)>Date.now(); }
+function fmtDay(iso){ const d=new Date(iso); return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}); }
+async function featurePet(id){
+  const p=_pets.find(x=>String(x.id)===String(id)); if(!p) return;
+  let days=0;
+  if(featuredNow(p)){
+    const more=prompt(`${p.breed||'This pet'} is featured until ${fmtDay(p.featured_until)}.\n\nType a number of days to feature it for from today instead, or 0 to stop featuring it.`,'0');
+    if(more===null) return;
+    days=Number(more);
+  }else{
+    const ask=prompt(`Feature ${p.breed||'this pet'}? It shows first on the pet pages and the home page, with a ⭐ Featured badge.\n\nFor how many days?`,'7');
+    if(ask===null) return;
+    days=Number(ask);
+  }
+  if(!Number.isFinite(days)||days<0||days>365){ showToast('Type a number of days from 0 to 365','error'); return; }
+  try{ await adminApi('/api/admin/pets',{action:'set_featured',id,days:Math.round(days)}); }
+  catch(error){ showToast('❌ '+error.message,'error'); return; }
+  showToast(days?`⭐ Featured for ${Math.round(days)} day${Math.round(days)===1?'':'s'}`:'No longer featured','success');
   loadPets();
 }
 async function markPetSold(id,sold) {

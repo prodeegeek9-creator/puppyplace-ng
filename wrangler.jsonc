@@ -22,6 +22,8 @@
   // social videos that were posted more than three days ago.
   // Every hour at :41: fingerprint new pet photos and flag double listings
   // (worker.js → DOUBLE LISTINGS).
+  // The hourly one also asks sellers, in the day, if a listing that is a week,
+  // two weeks… old is still available (worker.js → STILL AVAILABLE).
   "triggers": {
     "crons": ["17 3 * * *", "41 * * * *"]
   }

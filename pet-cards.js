@@ -22,6 +22,11 @@ export function esc(s) {
 export function fmtNaira(n) { return '₦' + Number(n).toLocaleString('en-NG'); }
 
 // Age is free text ("9 weeks", "5 months", "1.5 years"); turn it into weeks
+// Featured in Admin → Pets (⭐) and not sold: shown first, with a badge.
+export function isFeatured(p, now = Date.now()) {
+  return !p.sold_at && Boolean(p.featured_until) && Date.parse(p.featured_until) > now;
+}
+
 export function ageWeeks(a) {
   const m = String(a || '').toLowerCase().match(/(\d+(?:\.\d+)?)\s*(w|m|y|d)/);
   if (!m) return null;
@@ -67,11 +72,13 @@ export function renderPetCard(p, saved = false, eager = false) {
     ? '<span class="pt-price free">Free</span>'
     : (p.price ? `<span class="pt-price">${fmtNaira(p.price)}</span>` : '<span class="pt-price ask">Price on request</span>');
 
-  return `<article class="pet-card${sold ? ' sold' : ''}">
+  const featured = isFeatured(p);
+  return `<article class="pet-card${sold ? ' sold' : ''}${featured ? ' featured' : ''}">
     <a class="pt-img" href="${esc(href)}" style="background:${bg}" tabindex="-1" aria-hidden="true">
       ${imgHtml}
       <span class="pt-badge${isAdopt ? ' adopt' : ''}${sold ? ' sold' : ''}">${sold ? soldLabel : isAdopt ? 'Adoption' : 'For Sale'}</span>
       ${sold ? `<span class="pt-stamp">${soldLabel}</span>` : ''}
+      ${featured ? '<span class="pt-feat">⭐ Featured</span>' : ''}
     </a>
     <button class="pt-heart${saved ? ' on' : ''}" data-id="${esc(p.id)}" aria-label="${saved ? 'Remove from saved' : 'Save pet'}" aria-pressed="${saved}">${ICO.heart}</button>
     <div class="pt-body">

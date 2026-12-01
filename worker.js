@@ -6,12 +6,26 @@ import { BREED_GUIDES, FACT_LABELS } from './breeds/index.js';
 export default {
   // Nightly (wrangler.jsonc → triggers): clear posted social videos out of storage.
   async scheduled(event, env, ctx) {
-    // Hourly (wrangler.jsonc → triggers): fingerprint new pet photos and flag double listings.
+    // Hourly (wrangler.jsonc → triggers): in the day, sellers whose listing is a
+    // week, two weeks… old are asked if it is still available; then new pet
+    // photos are fingerprinted and double listings flagged. One after the other,
+    // so the two stay within one run's 50 subrequests.
     if (event.cron === PHOTO_CHECK_CRON) {
-      ctx.waitUntil(checkPhotoDuplicates(cleanEnv(env)).then(
-        (r) => console.log(`photo check: ${r.hashed} photos fingerprinted, ${r.flagged} listings flagged, ${r.left} left`),
-        (err) => console.error('photo check failed:', err?.message ?? err),
-      ));
+      const e = cleanEnv(env);
+      ctx.waitUntil((async () => {
+        let daytime = false;
+        if (lagosHour() >= AVAILABILITY_FROM && lagosHour() < AVAILABILITY_TO) {
+          daytime = true;
+          await askStillAvailable(e).then(
+            (r) => console.log(`still available: ${r.asked} sellers asked, ${r.left} left for the next run`),
+            (err) => console.error('still-available check failed:', err?.message ?? err),
+          );
+        }
+        await checkPhotoDuplicates(e, daytime ? PHOTO_CHECK_BATCH_DAY : PHOTO_CHECK_BATCH).then(
+          (r) => console.log(`photo check: ${r.hashed} photos fingerprinted, ${r.flagged} listings flagged, ${r.left} left`),
+          (err) => console.error('photo check failed:', err?.message ?? err),
+        );
+      })());
       return;
     }
     ctx.waitUntil(deleteOldVideos(cleanEnv(env)).then(
@@ -1002,8 +1016,14 @@ async function petsJson(env, path, init) {
   return r;
 }
 
-// Available pets first, then the sold ones, each in the order they came.
-const availableFirst = (pets) => [...pets.filter((p) => !p.sold_at), ...pets.filter((p) => p.sold_at)];
+// Featured pets first (Admin → Pets ⭐, until featured_until), then the other
+// available ones, then the sold ones, each in the order they came.
+const isFeatured = (p, now = Date.now()) => !p.sold_at && Boolean(p.featured_until) && Date.parse(p.featured_until) > now;
+const availableFirst = (pets) => [
+  ...pets.filter((p) => isFeatured(p)),
+  ...pets.filter((p) => !p.sold_at && !isFeatured(p)),
+  ...pets.filter((p) => p.sold_at),
+];
 const soldWord = (p) => (p?.listing_type === 'adoption' ? 'adopted' : 'sold');
 
 // Sets or clears sold_at on one pet: { ok } or { error, status }.
@@ -2179,6 +2199,66 @@ async function watermarkPet(env, ctx, id) {
   return { id, marked: swap.size, failed: failures.length, ...(failures.length ? { error: failures[0] } : {}) };
 }
 
+/* ── STILL AVAILABLE ─────────────────────────────────────────────────────
+ * Each live, unsold listing's seller gets a WhatsApp message one week after it
+ * was posted, then two weeks, three weeks and so on: is it still available,
+ * and a one-tap link to their listings to mark it sold or change it.
+ * pets.availability_week is the last week asked about (supabase/
+ * availability_featured.sql). Runs in the hourly job, only from
+ * AVAILABILITY_FROM to AVAILABILITY_TO in Lagos, so nobody is messaged at
+ * night: a listing whose week comes up overnight is asked about in the
+ * morning. At most AVAILABILITY_BATCH a run (a log-in link, the message and
+ * the mark each); the photo check then takes a smaller batch, so both stay
+ * within the Workers free plan's 50 subrequests a run.
+ */
+// Asked only between these hours in Lagos, in the hourly run (PHOTO_CHECK_CRON).
+const AVAILABILITY_FROM = 9;
+const AVAILABILITY_TO = 18;
+const AVAILABILITY_BATCH = 8; // 3 subrequests each, plus 2
+const lagosHour = (now = Date.now()) => new Date(now + 3600e3).getUTCHours(); // Lagos is UTC+1, no summer time
+const WEEK_MS = 7 * 864e5;
+
+function stillAvailableMessage(pet, weeks, manageUrl) {
+  const what = pet.listing_type === 'adoption' ? 'still looking for a home' : 'still available';
+  const sold = pet.listing_type === 'adoption' ? 'adopted' : 'sold';
+  return [
+    `🐾 Hi${pet.breeder ? ` ${String(pet.breeder).split(/\s+/)[0]}` : ''}! Your *${pet.breed || pet.type || 'pet'}* has been on PuppyPlace for ${weeks === 1 ? 'a week' : `${weeks} weeks`}. Is it ${what}?`,
+    pet.slug ? `${SITE}/pets/${pet.slug}` : null,
+    '',
+    `• ${sold === 'sold' ? 'Sold' : 'Adopted'}? Tap *Mark as ${sold}* so buyers stop asking.`,
+    '• Price, age, photos or details changed? Tap *Edit* to update them.',
+    manageUrl ? `Your listings: ${manageUrl}` : `Your listings: ${SITE}/my-listings.html`,
+    '',
+    "Still available and nothing's changed? Then there's nothing to do 👍",
+  ].filter((l) => l !== null).join('\n');
+}
+
+async function askStillAvailable(env, now = Date.now()) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
+  const pr = await sbJson(env, 'pets?active=eq.true&sold_at=is.null&select=id,slug,breed,type,breeder,listing_type,whatsapp,created_at,availability_week&order=created_at.asc&limit=2000');
+  if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
+  const due = pr.body
+    .map((p) => ({ p, weeks: Math.floor((now - Date.parse(p.created_at)) / WEEK_MS) }))
+    .filter(({ p, weeks }) => weeks >= 1 && weeks > (Number(p.availability_week) || 0));
+  if (!due.length) return { asked: 0, left: 0 };
+  const batch = due.slice(0, AVAILABILITY_BATCH);
+  // The number the listing was sent from (WhatsApp-confirmed) when known, else the one buyers are given.
+  const ids = batch.map(({ p }) => encodeURIComponent(String(p.id)));
+  const ow = await sbJson(env, `pet_owners?pet_id=in.(${ids.join(',')})&select=pet_id,phone`);
+  const ownerOf = new Map((ow.ok && Array.isArray(ow.body) ? ow.body : []).map((o) => [String(o.pet_id), o.phone]));
+  let asked = 0;
+  for (const { p, weeks } of batch) {
+    const phone = ownerOf.get(String(p.id)) || phoneDigits(p.whatsapp);
+    // Marked first: a message that fails is not sent again every hour.
+    await sbJson(env, `pets?id=eq.${encodeURIComponent(String(p.id))}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ availability_week: weeks }) });
+    if (!phone) continue;
+    let link = null;
+    if (env.ADMIN_TOKEN_SECRET) link = await makeLoginLink(env, phone).catch(() => null);
+    if (await sendWhatsApp(env, { phone, text: stillAvailableMessage(p, weeks, link) })) asked++;
+  }
+  return { asked, left: due.length - batch.length };
+}
+
 /* ── DOUBLE LISTINGS ─────────────────────────────────────────────────────
  * Every hour, pet photos not fingerprinted yet get a fingerprint: a 64-bit
  * difference hash (dHash) of a 9×8 greyscale copy, made by wsrv.nl from the
@@ -2193,6 +2273,7 @@ async function watermarkPet(env, ctx, id) {
  */
 const PHOTO_CHECK_CRON = '41 * * * *';
 const PHOTO_CHECK_BATCH = 25;
+const PHOTO_CHECK_BATCH_DAY = 15; // when the still-available check ran first
 // Fingerprints this close (of 64 bits) are the same photo. The same photo sent
 // again differs by 0–3 bits (a stored photo carries the watermark, one sent in
 // does not); different photos by 25 or more.
@@ -2322,7 +2403,7 @@ async function handleSellerPhotoCheck(request, env) {
   return jsonResp({ ok: true, results }, 200);
 }
 
-async function checkPhotoDuplicates(env) {
+async function checkPhotoDuplicates(env, limit = PHOTO_CHECK_BATCH) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
   const pr = await sbJson(env, 'pets?select=id,slug,breed,active,created_at,image_url,image_urls,photo_dupes&order=created_at.desc&limit=3000');
   if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
@@ -2341,7 +2422,7 @@ async function checkPhotoDuplicates(env) {
     const path = storedPhotoPath(env, u);
     if (path && IMG_RESIZABLE.test(path) && !known.has(u) && owner.get(u) === String(p.id)) todo.push({ url: u, path, pet_id: String(p.id) });
   }
-  const batch = todo.slice(0, PHOTO_CHECK_BATCH);
+  const batch = todo.slice(0, limit);
   const fresh = [];
   for (const t of batch) {
     try { fresh.push({ url: t.url, pet_id: t.pet_id, hash: await photoFingerprint(env, t.path) }); }
@@ -2669,7 +2750,7 @@ async function handleAdminPets(request, env) {
     const r = await sbJson(env, 'pets?select=*&order=created_at.desc&limit=2000');
     return r.ok ? jsonResp({ ok: true, pets: r.body }, 200) : fail(r, 'Could not load pets');
   }
-  if (!['get', 'save', 'set_active', 'set_sold', 'delete'].includes(b.action)) return jsonResp({ error: 'Unknown action' }, 400);
+  if (!['get', 'save', 'set_active', 'set_sold', 'set_featured', 'delete'].includes(b.action)) return jsonResp({ error: 'Unknown action' }, 400);
   if (b.action !== 'save' && !id) return jsonResp({ error: 'Which pet?' }, 400);
 
   if (b.action === 'get') {
@@ -2688,6 +2769,13 @@ async function handleAdminPets(request, env) {
   if (b.action === 'delete') {
     const r = await sbJson(env, `pets?id=eq.${id}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
     return r.ok ? jsonResp({ ok: true }, 200) : fail(r, 'Could not delete the pet');
+  }
+  // { days }: featured for that many days from now (0 stops it).
+  if (b.action === 'set_featured') {
+    const days = Math.max(0, Math.min(365, Math.round(Number(b.days) || 0)));
+    const until = days ? new Date(Date.now() + days * 864e5).toISOString() : null;
+    const r = await sbJson(env, `pets?id=eq.${id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ featured_until: until }) });
+    return r.ok ? jsonResp({ ok: true, featured_until: until }, 200) : fail(r, 'Could not change the pet');
   }
 
   // save: only the fields the admin form edits
@@ -3069,7 +3157,7 @@ const PET_BREEDS = [
   };
 });
 
-const PET_LIST_FIELDS = 'id,slug,breed,name,breeder,type,listing_type,pedigree,price,age,specs,location,image_url,image_urls,dewormed,vaccinated,sold_at';
+const PET_LIST_FIELDS = 'id,slug,breed,name,breeder,type,listing_type,pedigree,price,age,specs,location,image_url,image_urls,dewormed,vaccinated,sold_at,featured_until';
 const PETS_PER_LIST_JSONLD = 60;
 // A city page needs this many listings before search engines are asked to index it
 const CITY_PAGE_MIN = 2;
@@ -3741,6 +3829,7 @@ function renderPetPage(p, guide = null, env = {}) {
         ${stampHtml}
         <button class="pg-heart" id="pgHeart" aria-label="Save pet" aria-pressed="false">${I.heart}</button>
         <span class="pg-badge${isAdopt ? ' adopt' : ''}${sold ? ' sold' : ''}">${sold ? soldLabel : isAdopt ? 'Adoption' : 'For Sale'}</span>
+        ${isFeatured(p) ? '<span class="pg-feat">⭐ Featured</span>' : ''}
         <span class="pg-ptag main" id="pgParentTag"${PARENT_PHOTO.test(imgs[0]) ? '' : ' hidden'}>The parents</span>
         ${imgs.length > 1 ? `<button class="pg-arrow l" onclick="pgNav(-1)" aria-label="Previous photo">${I.left}</button><button class="pg-arrow r" onclick="pgNav(1)" aria-label="Next photo">${I.right}</button>` : ''}
       </div>
@@ -3902,6 +3991,7 @@ svg{flex-shrink:0}
 .pg-badge.adopt{background:var(--green)}
 .pg-arrow{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;border:none;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .pg-arrow.l{left:8px}.pg-arrow.r{right:8px}
+.pg-feat{position:absolute;left:14px;bottom:14px;font-size:12.5px;font-weight:800;padding:5px 12px;border-radius:999px;background:#f5b400;color:#3b2a00;box-shadow:0 2px 6px rgba(0,0,0,.18)}
 .pg-thumb{position:relative}
 .pg-ptag{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:10px;font-weight:800;border-radius:4px;padding:2px 5px;line-height:1.2}
 .pg-ptag.main{left:auto;right:14px;bottom:14px;font-size:12.5px;padding:5px 10px;border-radius:999px}
