@@ -71,7 +71,7 @@ export default {
     // Seller accounts: log in with a WhatsApp code or the link the assistant sends,
     // see your listings and ask for changes (reviewed in Admin → Edit requests)
     if (url.pathname === '/api/auth/code' && request.method === 'POST') return handleAuthCode(request, url, env);
-    if (url.pathname === '/api/auth/verify' && request.method === 'POST') return handleAuthVerify(request, url, env);
+    if (url.pathname === '/api/auth/verify' && request.method === 'POST') return handleAuthVerify(request, url, env, ctx);
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') return handleLogout();
     if (url.pathname === '/login-link' && (request.method === 'GET' || request.method === 'POST')) return handleLoginLink(request, url, env);
     if (url.pathname === '/api/me' && request.method === 'GET') return handleMe(request, env);
@@ -79,6 +79,7 @@ export default {
     if (url.pathname === '/api/me/photo' && request.method === 'POST') return handleMePhoto(request, url, env, ctx);
     if (url.pathname === '/api/me/sold' && request.method === 'POST') return handleMeSold(request, url, env, ctx);
     if (url.pathname === '/api/me/cancel' && request.method === 'POST') return handleMeCancel(request, url, env, ctx);
+    if (url.pathname === '/api/me/feature' && request.method === 'POST') return handleMeFeature(request, url, env, ctx);
     if (url.pathname === '/api/admin/edits' && request.method === 'POST') return handleAdminEdits(request, env, ctx);
     if (url.pathname === '/api/contact' && request.method === 'GET') return handleContact(request, url, env, ctx);
     if (url.pathname === '/api/dm/send' && request.method === 'POST') return handleDmSend(request, url, env, ctx);
@@ -884,7 +885,9 @@ async function handleSellerListing(request, env, ctx) {
     try {
       const own = await sbJson(env, 'pet_owners', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ pet_id: String(saved.id), phone: ownerPhone }) });
       if (!own.ok) throw new Error(`owner not saved (${own.status})`);
-      await upsertAccount(env, ownerPhone, { name: row.breeder, seller: true, login: false });
+      const acct = await upsertAccount(env, ownerPhone, { name: row.breeder, seller: true, login: false });
+      // Sent from the Sell page after opening a referral link: "… (ref CODE)".
+      if (isNewAccount(acct) && b.referral_code) ctx.waitUntil(creditReferral(env, acct, b.referral_code).catch((err) => console.error('referral not counted:', err?.message ?? err)));
       manageUrl = await makeLoginLink(env, ownerPhone);
     } catch (err) { console.warn('seller account not made:', err?.message ?? err); }
   }
@@ -1117,7 +1120,7 @@ async function listingsFor(env, phone, select) {
   return r.ok && Array.isArray(r.body) ? r.body : [];
 }
 
-const LISTING_FIELDS = 'id,slug,breed,name,type,listing_type,price,age,location,specs,vaccinated,dewormed,pedigree,image_urls,image_url,active,created_at,sold_at';
+const LISTING_FIELDS = 'id,slug,breed,name,type,listing_type,price,age,location,specs,vaccinated,dewormed,pedigree,image_urls,image_url,active,created_at,sold_at,featured_until';
 
 // POST /api/auth/code { phone }  → a 6-digit code on WhatsApp
 async function handleAuthCode(request, url, env) {
@@ -1160,7 +1163,7 @@ async function handleAuthCode(request, url, env) {
 }
 
 // POST /api/auth/verify { phone, code }  → logged in (cookie)
-async function handleAuthVerify(request, url, env) {
+async function handleAuthVerify(request, url, env, ctx) {
   if (!accountsReady(env)) return userJson({ error: 'Log in is not set up yet' }, 503);
   if (!sameOrigin(request, url)) return userJson({ error: 'Forbidden' }, 403);
   let b;
@@ -1185,6 +1188,8 @@ async function handleAuthVerify(request, url, env) {
 
   let account;
   try { account = await upsertAccount(env, phone, { name }); } catch { return userJson({ error: 'Could not log you in. Try again.' }, 500); }
+  // A new account from somebody's referral link: counted for them.
+  if (isNewAccount(account)) ctx.waitUntil(creditReferral(env, account, refCookie(request)).catch((err) => console.error('referral not counted:', err?.message ?? err)));
   return userJson({ ok: true, account: { name: account.name, phone: account.phone } }, 200, sessionCookie(await makeSession(env, account.id)));
 }
 
@@ -1254,7 +1259,8 @@ async function handleMe(request, env) {
     ? await sbJson(env, 'rpc/pet_stats', { method: 'POST', body: JSON.stringify({ p_ids: listings.map((p) => String(p.id)) }) })
     : { ok: false };
   const stats = st.ok && Array.isArray(st.body) ? Object.fromEntries(st.body.map(({ pet_id, ...n }) => [pet_id, n])) : null;
-  return userJson({ ok: true, account: { name: account.name, phone: account.phone }, listings, edits: e.ok ? e.body : [], stats });
+  const referral = await referralSummary(env, account).catch((err) => { console.warn('referral summary:', err?.message ?? err); return null; });
+  return userJson({ ok: true, account: { name: account.name, phone: account.phone }, listings, edits: e.ok ? e.body : [], stats, referral });
 }
 
 // What a seller may change, cleaned the way a new listing is.
@@ -1331,6 +1337,116 @@ async function handleMeEdit(request, url, env, ctx) {
   const what = kind === 'remove' ? 'take down their' : `change the ${list} of their`;
   ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `✏️ ${account.name || '+' + account.phone} asked to ${what} *${pet.breed}* listing. Review it in your site admin → Edit requests.` }));
   return userJson({ ok: true, edit: saved.body[0] });
+}
+
+/* ── REFERRALS ───────────────────────────────────────────────────────────
+ * Every account has a link, puppyplace.ng/?ref=CODE (My listings shows it).
+ * pp-account.js keeps the code from the link in a cookie (pp_ref) for 30 days
+ * and adds "(ref CODE)" to the Sell pages' WhatsApp messages. A NEW account
+ * made after that, by logging in with a WhatsApp code or by listing a pet
+ * through the assistant, is counted for the link's owner (referred_by). Every
+ * REFERRAL_GOAL sign-ups earn one free featured week (feature_credits), which
+ * the seller puts on a listing of their choice from My listings. They are told
+ * on WhatsApp as people sign up. Columns: supabase/referrals.sql.
+ */
+const REFERRAL_GOAL = 5;
+const REFERRAL_FEATURE_DAYS = 7;
+const REF_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+// Made in the last minute: a sign-up, not somebody logging in again.
+const isNewAccount = (a) => Boolean(a?.created_at) && Date.now() - Date.parse(a.created_at) < 60e3;
+function refCookie(request) {
+  const m = /(?:^|;\s*)pp_ref=([A-Za-z0-9]{6})/.exec(request.headers.get('Cookie') || '');
+  return m ? m[1].toUpperCase() : null;
+}
+
+async function referralCodeFor(env, account) {
+  if (account.referral_code) return account.referral_code;
+  for (let tries = 0; tries < 4; tries++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = [...bytes].map((b) => REF_ALPHABET[b % REF_ALPHABET.length]).join('');
+    const r = await sbJson(env, `pp_accounts?id=eq.${account.id}&referral_code=is.null`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ referral_code: code }) });
+    if (r.ok && r.body?.[0]?.referral_code) return r.body[0].referral_code;
+    if (r.ok) { // somebody else set it in the meantime
+      const again = await sbJson(env, `pp_accounts?id=eq.${account.id}&select=referral_code&limit=1`);
+      if (again.ok && again.body?.[0]?.referral_code) return again.body[0].referral_code;
+    }
+  }
+  throw new Error('could not make a referral code');
+}
+
+async function referralSummary(env, account) {
+  const full = await sbJson(env, `pp_accounts?id=eq.${account.id}&select=id,referral_code,feature_credits,referral_weeks_earned&limit=1`);
+  const me = full.ok ? full.body?.[0] : null;
+  if (!me) return null;
+  const code = await referralCodeFor(env, me);
+  const n = await sbJson(env, `pp_accounts?referred_by=eq.${account.id}&select=id`);
+  const count = n.ok && Array.isArray(n.body) ? n.body.length : 0;
+  return { code, link: `${SITE}/?ref=${code}`, count, goal: REFERRAL_GOAL, toNext: REFERRAL_GOAL - (count % REFERRAL_GOAL), credits: me.feature_credits || 0, days: REFERRAL_FEATURE_DAYS };
+}
+
+// A new account that came through a referral link: counted for its owner, who
+// earns a free featured week every REFERRAL_GOAL sign-ups.
+async function creditReferral(env, account, code) {
+  code = String(code || '').toUpperCase();
+  if (!REF_CODE.test(code) || !account?.id) return;
+  const rr = await sbJson(env, `pp_accounts?referral_code=eq.${code}&select=id,phone,name,referral_weeks_earned,feature_credits&limit=1`);
+  const referrer = rr.ok ? rr.body?.[0] : null;
+  if (!referrer || referrer.id === account.id || referrer.phone === account.phone) return;
+  // Only once, and only for an account nobody has been credited for yet.
+  const set = await sbJson(env, `pp_accounts?id=eq.${account.id}&referred_by=is.null`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ referred_by: referrer.id, referred_at: new Date().toISOString() }) });
+  if (!set.ok || !set.body?.length) return;
+  const n = await sbJson(env, `pp_accounts?referred_by=eq.${referrer.id}&select=id`);
+  const count = n.ok && Array.isArray(n.body) ? n.body.length : 0;
+  const earned = Math.floor(count / REFERRAL_GOAL);
+  const first = referrer.name ? ` ${String(referrer.name).split(/\s+/)[0]}` : '';
+  if (earned > (referrer.referral_weeks_earned || 0)) {
+    const add = earned - (referrer.referral_weeks_earned || 0);
+    const up = await sbJson(env, `pp_accounts?id=eq.${referrer.id}&referral_weeks_earned=eq.${referrer.referral_weeks_earned || 0}`, {
+      method: 'PATCH', headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ referral_weeks_earned: earned, feature_credits: (referrer.feature_credits || 0) + add }),
+    });
+    if (!up.ok || !up.body?.length) return; // counted by another sign-up at the same moment
+    const link = env.ADMIN_TOKEN_SECRET ? await makeLoginLink(env, referrer.phone).catch(() => null) : null;
+    await sendWhatsApp(env, { phone: referrer.phone, text:
+      `🎉 Well done${first}! ${count} people have signed up to PuppyPlace with your link, so you've earned a *free featured week* ⭐\n\n` +
+      `Featured listings show first on PuppyPlace, with a Featured badge. Choose which listing to feature in My listings:\n${link || `${SITE}/my-listings.html`}` });
+    await sendWhatsApp(env, { to: 'owner', text: `⭐ ${referrer.name || '+' + referrer.phone} has referred ${count} sign-ups and earned a free featured week.` });
+  } else {
+    const left = REFERRAL_GOAL - (count % REFERRAL_GOAL);
+    await sendWhatsApp(env, { phone: referrer.phone, text: `🐾 Someone just signed up to PuppyPlace with your link${first ? `,${first}` : ''}! ${left} more and you get a free featured week for your listing ⭐` });
+  }
+}
+
+// POST /api/me/feature { pet_id } → puts one free featured week on the seller's own live listing.
+async function handleMeFeature(request, url, env, ctx) {
+  if (!accountsReady(env)) return userJson({ error: 'Log in is not set up yet' }, 503);
+  if (!sameOrigin(request, url)) return userJson({ error: 'Forbidden' }, 403);
+  const id = await readSession(request, env);
+  const account = id ? await accountById(env, id) : null;
+  if (!account) return userJson({ error: 'Not logged in' }, 401);
+  let b;
+  try { b = await request.json(); } catch { return userJson({ error: 'Invalid request' }, 400); }
+  const pet = (await listingsFor(env, account.phone, LISTING_FIELDS)).find((p) => String(p.id) === String(b?.pet_id));
+  if (!pet) return userJson({ error: 'That listing is not yours.' }, 404);
+  if (pet.active === false) return userJson({ error: 'This listing is not live yet.' }, 400);
+  if (pet.sold_at) return userJson({ error: 'This listing is marked sold.' }, 400);
+  const me = await sbJson(env, `pp_accounts?id=eq.${account.id}&select=feature_credits&limit=1`);
+  const credits = me.ok ? me.body?.[0]?.feature_credits || 0 : 0;
+  if (credits < 1) return userJson({ error: "You don't have a free featured week. Refer friends to earn one." }, 400);
+  // Taken first, only if it is still there: two taps cannot spend one week twice.
+  const take = await sbJson(env, `pp_accounts?id=eq.${account.id}&feature_credits=eq.${credits}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ feature_credits: credits - 1 }) });
+  if (!take.ok || !take.body?.length) return userJson({ error: 'Try again.' }, 409);
+  const from = Math.max(Date.now(), Date.parse(pet.featured_until || '') || 0);
+  const until = new Date(from + REFERRAL_FEATURE_DAYS * 864e5).toISOString();
+  const up = await sbJson(env, `pets?id=eq.${encodeURIComponent(pet.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ featured_until: until }) });
+  if (!up.ok) {
+    await sbJson(env, `pp_accounts?id=eq.${account.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ feature_credits: credits }) });
+    return userJson({ error: 'Could not feature it. Try again.' }, 500);
+  }
+  ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `⭐ ${account.name || '+' + account.phone} used a free featured week (referrals) on their *${pet.breed}* listing.` }));
+  return userJson({ ok: true, featured_until: until, credits: credits - 1 });
 }
 
 // POST /api/me/cancel { pet_id } → deletes the seller's own listing that has

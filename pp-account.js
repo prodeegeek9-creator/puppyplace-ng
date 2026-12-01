@@ -9,6 +9,34 @@
  * Only a browser that has signed in asks the server anything ("pp_in", set by
  * pp-auth.js and the signed-in pages), so other visitors cost nothing.
  */
+// Referral links (puppyplace.ng/?ref=CODE): the code is kept for 30 days, so a
+// sign-up later counts for whoever shared the link (worker.js → REFERRALS), and
+// it goes with the Sell pages' WhatsApp message, for a seller who lists there.
+(function () {
+  var code = null;
+  try {
+    var m = /[?&]ref=([A-Za-z0-9]{6})(?:&|$)/.exec(location.search);
+    if (m) {
+      code = m[1].toUpperCase();
+      document.cookie = 'pp_ref=' + code + '; Max-Age=2592000; Path=/; SameSite=Lax; Secure';
+    } else {
+      var c = /(?:^|;\s*)pp_ref=([A-Za-z0-9]{6})/.exec(document.cookie);
+      if (c) code = c[1].toUpperCase();
+    }
+  } catch (e) { /* cookies blocked */ }
+  if (!code) return;
+  var STORE_CHAT = /^https:\/\/wa\.me\/2348156740438\?text=/;
+  var withRef = function (href) {
+    if (!STORE_CHAT.test(href) || /\(ref%20/i.test(href)) return href;
+    return href + encodeURIComponent(' (ref ' + code + ')');
+  };
+  window.ppWithRef = withRef;
+  document.addEventListener('click', function (ev) {
+    var a = ev.target && ev.target.closest && ev.target.closest('a[href^="https://wa.me/2348156740438"]');
+    if (a) a.href = withRef(a.href);
+  }, true);
+})();
+
 // Every public page loads this file, so it also brings in the social links
 // (footer icons and the "follow us" popup).
 (function () {
