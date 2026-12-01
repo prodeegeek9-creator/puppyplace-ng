@@ -4945,7 +4945,7 @@ ${heroHtml}
   <div data-pp-socials class="pp-soc-center"></div>
 </footer>
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
-<script src="/pp-auth.js" defer></script><script src="/pp-comments.js" defer></script><script src="/pp-socials.js" defer></script>
+<script src="/pp-auth.js" defer></script><script src="/pp-comments.js" defer></script><script src="/pp-account.js" defer></script>
 </body>
 </html>`;
 }

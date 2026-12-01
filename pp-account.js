@@ -9,6 +9,65 @@
  * Only a browser that has signed in asks the server anything ("pp_in", set by
  * pp-auth.js and the signed-in pages), so other visitors cost nothing.
  */
+// On phones: an app-style tab bar at the bottom (Home, Pets, Sell, Messages,
+// Account), so the top header only needs the logo and the page's own tools.
+// The Account tab is a [data-pp-account] mount like the header buttons (made
+// here, before the account code below looks for them), so it signs people in
+// or opens their menu. Messages shows the unread count (pp-inbox.js).
+(function () {
+  if (document.querySelector('.pp-tabbar')) return;
+  var path = location.pathname;
+  var on = function (re) { return re.test(path) ? ' on' : ''; };
+  var I = {
+    home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+    paw: '<circle cx="7" cy="9" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="9" r="2"/><path d="M12 12c-3 0-6 3.5-6 6 0 1.6 1.3 2.5 3 2.5 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.7 0 3-.9 3-2.5 0-2.5-3-6-6-6z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  };
+  var svg = function (d) { return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+  var css =
+    ':root{--pp-tab-h:64px}' +
+    '.pp-tabbar{display:none}' +
+    '@media (max-width:768px){' +
+      '.pp-tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:9990;background:#fff;border-top:1px solid #ececec;box-shadow:0 -4px 18px rgba(0,0,0,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom));font-family:Nunito,system-ui,sans-serif}' +
+      '.pp-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-height:50px;font:700 11px Nunito,system-ui,sans-serif;color:#6b6b6b;text-decoration:none;background:none;border:0;padding:2px 0;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+      '.pp-tab.on{color:#ed6436}' +
+      '.pp-tab.sell .pp-ti{width:48px;height:48px;border-radius:50%;background:#ed6436;color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-22px;box-shadow:0 6px 16px rgba(237,100,54,.4);border:3px solid #fff}' +
+      '.pp-tab.sell .pp-ti svg{width:24px;height:24px}' +
+      '.pp-tab .cnt{position:absolute;top:0;left:50%;margin-left:6px;min-width:17px;height:17px;border-radius:9px;background:#ed6436;color:#fff;font-size:10px;font-weight:800;display:none;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff}' +
+      '.pp-tab.pp-in .pp-ti{position:relative}.pp-tab.pp-in .pp-ti::after{content:"";position:absolute;right:-3px;bottom:0;width:8px;height:8px;border-radius:50%;background:#22c35e;box-shadow:0 0 0 2px #fff}' +
+      '.pp-tab [data-pp-account-label]{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      'body{padding-bottom:calc(var(--pp-tab-h) + env(safe-area-inset-bottom))!important}' +
+      // The header's own sign-in, messages and contact buttons: in the tab bar now.
+      '[data-pp-account]:not(.pp-tab),[data-pp-inbox]:not(.pp-tab),.nav-cta{display:none!important}' +
+      // Bars already pinned to the bottom sit above the tab bar.
+      '.mob-atc-bar,.mob-cta{bottom:calc(var(--pp-tab-h) + env(safe-area-inset-bottom))!important}' +
+      '.toast{bottom:calc(var(--pp-tab-h) + 16px + env(safe-area-inset-bottom))!important}' +
+    '}';
+  var style = document.createElement('style');
+  style.id = 'pp-tabbar-css';
+  style.textContent = css;
+  document.head.appendChild(style);
+  var bar = document.createElement('nav');
+  bar.className = 'pp-tabbar';
+  bar.setAttribute('aria-label', 'Main');
+  bar.innerHTML =
+    '<a class="pp-tab' + on(/^\/(index\.html)?$/) + '" href="/"><span class="pp-ti">' + svg(I.home) + '</span>Home</a>' +
+    '<a class="pp-tab' + on(/^\/(pets|breeds)|-for-(sale|adoption)/) + '" href="/pets.html"><span class="pp-ti">' + svg(I.paw) + '</span>Pets</a>' +
+    '<a class="pp-tab sell' + on(/^\/sell/) + '" href="/sell-my-dog.html"><span class="pp-ti">' + svg(I.plus) + '</span>Sell</a>' +
+    '<a class="pp-tab' + on(/^\/messages/) + '" href="/messages.html" data-pp-inbox aria-label="Messages"><span class="pp-ti">' + svg(I.chat) + '</span><span class="cnt" data-pp-inbox-count>0</span>Messages</a>' +
+    '<button type="button" class="pp-tab' + on(/^\/(my-listings|account)/) + '" data-pp-account aria-label="Sign in"><span class="pp-ti">' + svg(I.user) + '</span><span data-pp-account-label>Sign in</span></button>';
+  document.body.appendChild(bar);
+  // The unread count, on pages that don't load it already.
+  if (!document.querySelector('script[src^="/pp-inbox.js"]')) {
+    var s = document.createElement('script');
+    s.src = '/pp-inbox.js';
+    s.defer = true;
+    document.head.appendChild(s);
+  }
+})();
+
 // Referral links (puppyplace.ng/?ref=CODE): the code is kept for 30 days, so a
 // sign-up later counts for whoever shared the link (worker.js → REFERRALS), and
 // it goes with the Sell pages' WhatsApp message, for a seller who lists there.
@@ -160,7 +219,10 @@
     var w = menu.offsetWidth;
     var left = Math.min(Math.max(8, r.right - w), document.documentElement.clientWidth - w - 8);
     menu.style.left = (left + window.scrollX) + 'px';
-    menu.style.top = (r.bottom + window.scrollY + 8) + 'px';
+    // From the bottom tab bar it opens upwards.
+    var up = anchor.closest && anchor.closest('.pp-tabbar');
+    menu.style.top = (up ? r.top + window.scrollY - menu.offsetHeight - 8 : r.bottom + window.scrollY + 8) + 'px';
+    if (up) menu.style.position = 'absolute';
     menu.querySelector('[data-out]').onclick = function () {
       fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(function () {}).then(function () {
         flag(false); state = null; closeMenu(); paint();
