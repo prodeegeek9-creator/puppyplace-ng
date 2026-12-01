@@ -4283,8 +4283,8 @@ svg{flex-shrink:0}
       ${priceHtml}
       ${ctaHtml}
       <div class="assure">
-        <div>${I.vshield}<span>Verified<br/>listing</span></div>
-        <div>${I.vheart}<span>Health information<br/>provided</span></div>
+        <div>${I.vshield}<span>Checked before<br/>going live</span></div>
+        <div>${I.vheart}<span>Health info<br/>from the seller</span></div>
         <div>${I.vusers}<span>Talk directly<br/>to seller</span></div>
       </div>
     </div>
