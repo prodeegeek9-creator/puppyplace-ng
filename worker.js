@@ -288,7 +288,10 @@ const RETIRED_POSTS = {
   'what-to-do-if-dog-swallows-chicken-bone': "what-to-do-if-chicken-bone-stuck-in-dogs-throat",
   'friendliest-cat-breeds-for-families-and-first-time-owners': null,
   'best-medicated-antifungal-shampoo-for-ringworm-in-dogs': "best-medicine-dog-skin-infection-treatment-guide",
-  'how-beginners-can-start-coding-step-by-step': null
+  'how-beginners-can-start-coding-step-by-step': null,
+  // Dec 2026: the daily news workflow is off and its posts are unpublished
+  'abuja-readies-for-carnival-polo-festival-261127': null,
+  'young-nigerians-embrace-domestic-cats-pets-261122': null
 };
 
 // Link path for a blog post; falls back to the id for posts saved without a slug
@@ -4448,6 +4451,8 @@ async function serveBlogIndex(url, env, cat) {
   const counts = {};
   for (const p of posts) { const c = blogCategory(p).slug; counts[c] = (counts[c] || 0) + 1; }
   const list = cat ? posts.filter(p => blogCategory(p).slug === cat.slug) : posts;
+  // A category with no posts (e.g. Pet News once its posts were taken down) sends readers to the blog
+  if (cat && !list.length) return Response.redirect('https://puppyplace.ng/blog.html', 302);
   const pages = Math.max(1, Math.ceil(list.length / BLOG_PER_PAGE));
   const page = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
   if (page > pages) return notFound(url, env);
