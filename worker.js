@@ -56,6 +56,9 @@ export default {
     }
 
     // Hero image upload proxy — uses service key server-side so RLS is bypassed
+    if (url.pathname.startsWith('/api/videos/') && request.method === 'PUT') return handleVideoUpload(request, url, cleanEnv(env));
+    if (url.pathname.startsWith('/videos/') && (request.method === 'GET' || request.method === 'HEAD')) return handleVideo(request, url, env);
+
     if (url.pathname.startsWith('/sb/rest/v1/') && (request.method === 'GET' || request.method === 'HEAD')) {
       return handlePublicRead(request, url, cleanEnv(env));
     }
@@ -2714,20 +2717,94 @@ async function handleAdminShrink(request, env) {
   return jsonResp({ ok: true, results }, 200);
 }
 
-/* ── OLD SOCIAL VIDEOS ──────────────────────────────────────────────────
- * n8n's "PuppyPlace Video Posting" saves each video to the puppy-videos bucket
- * only so Facebook, Instagram, WhatsApp and Gemini can fetch it, which they do
- * within minutes. Nothing on the site shows them, so every night videos older
- * than VIDEO_KEEP_DAYS are deleted (the video_posts rows stay as a record).
+/* ── SOCIAL VIDEOS ──────────────────────────────────────────────────────
+ * n8n's "PuppyPlace Video Posting" stores each video only so Facebook,
+ * Instagram, WhatsApp and Gemini can fetch it, which they do within minutes.
+ * Each video is downloaded several times, which used up Supabase's 5 GB of
+ * egress, so since Dec 2026 they live in Cloudflare R2 (the VIDEOS binding,
+ * bucket puppyplace-videos), where downloads are free:
+ *   PUT /api/videos/<name>   n8n uploads; Authorization: Bearer <Supabase service key>
+ *   GET /videos/<name>       public link handed to the social sites
+ * Nothing on the site shows them, so every night videos older than
+ * VIDEO_KEEP_DAYS are deleted from R2 and from the old Supabase bucket
+ * (the video_posts rows stay as a record).
  */
 const VIDEO_BUCKET = 'puppy-videos';
 const VIDEO_KEEP_DAYS = 3;
+const VIDEO_NAME = /^[\w\-.:+@ ]{1,200}$/;
+
+function videoName(url, prefix) {
+  let name;
+  try { name = decodeURIComponent(url.pathname.slice(prefix.length)); } catch { return null; }
+  return VIDEO_NAME.test(name) && !name.includes('..') ? name : null;
+}
+
+async function handleVideoUpload(request, url, env) {
+  if (!env.VIDEOS || !env.SUPABASE_SERVICE_KEY) return jsonResp({ error: 'Server not configured' }, 503);
+  const auth = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!safeEqual(auth, String(env.SUPABASE_SERVICE_KEY).trim())) return jsonResp({ error: 'Unauthorized' }, 401);
+  const name = videoName(url, '/api/videos/');
+  if (!name) return jsonResp({ error: 'Bad file name' }, 400);
+  const type = request.headers.get('Content-Type') || 'video/mp4';
+  if (!/^video\//.test(type)) return jsonResp({ error: 'Only videos' }, 415);
+  const obj = await env.VIDEOS.put(name, request.body, { httpMetadata: { contentType: type } });
+  return jsonResp({ ok: true, size: obj?.size ?? null, url: `https://puppyplace.ng/videos/${encodeURIComponent(name)}` }, 200);
+}
+
+async function handleVideo(request, url, env) {
+  const name = env.VIDEOS && videoName(url, '/videos/');
+  if (!name) return new Response('Not found', { status: 404 });
+  const obj = await env.VIDEOS.get(name, { range: request.headers, onlyIf: request.headers });
+  if (!obj) return new Response('Not found', { status: 404 });
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set('ETag', obj.httpEtag);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Cache-Control', 'public, max-age=86400');
+  headers.set('X-Robots-Tag', 'noindex');
+  if (!('body' in obj) || !obj.body) return new Response(null, { status: 304, headers });
+  let status = 200;
+  if (obj.range && request.headers.has('Range')) {
+    const start = obj.range.offset ?? 0;
+    const len = obj.range.length ?? obj.size - start;
+    headers.set('Content-Range', `bytes ${start}-${start + len - 1}/${obj.size}`);
+    headers.set('Content-Length', String(len));
+    status = 206;
+  } else {
+    headers.set('Content-Length', String(obj.size));
+  }
+  return new Response(request.method === 'HEAD' ? null : obj.body, { status, headers });
+}
+
+async function deleteOldR2Videos(env, cutoff) {
+  if (!env.VIDEOS) return { deleted: 0, bytes: 0, kept: 0 };
+  let deleted = 0, bytes = 0, kept = 0, cursor;
+  do {
+    const page = await env.VIDEOS.list({ cursor, limit: 1000 });
+    const old = page.objects.filter((o) => o.uploaded.getTime() < cutoff);
+    kept += page.objects.length - old.length;
+    if (old.length) {
+      await env.VIDEOS.delete(old.map((o) => o.key));
+      deleted += old.length;
+      bytes += old.reduce((n, o) => n + o.size, 0);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return { deleted, bytes, kept };
+}
 
 async function deleteOldVideos(env, now = Date.now()) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
+  const cutoff = now - VIDEO_KEEP_DAYS * 864e5;
+  const r2 = await deleteOldR2Videos(env, cutoff);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return r2;
+  const sb = await deleteOldSupabaseVideos(env, cutoff).catch((err) => { console.error('old Supabase videos:', err?.message ?? err); return { deleted: 0, bytes: 0, kept: 0 }; });
+  return { deleted: r2.deleted + sb.deleted, bytes: r2.bytes + sb.bytes, kept: r2.kept + sb.kept };
+}
+
+// The bucket used before R2; empty once its last videos are three days old.
+async function deleteOldSupabaseVideos(env, cutoff) {
   const key = env.SUPABASE_SERVICE_KEY;
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-  const cutoff = now - VIDEO_KEEP_DAYS * 864e5;
   const old = [];
   let kept = 0;
   for (let offset = 0; ; offset += 1000) {

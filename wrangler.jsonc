@@ -13,6 +13,9 @@
   // Cloudflare Images: worker.js stamps the faded PuppyPlace logo on every
   // uploaded photo (see WATERMARK in worker.js)
   "images": { "binding": "IMAGES" },
+  // Cloudflare R2: social videos for n8n's "PuppyPlace Video Posting"
+  // (worker.js → SOCIAL VIDEOS). Downloads from R2 are free.
+  "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "puppyplace-videos" }],
   // Page templates bundled into the Worker (kept out of the public assets
   // by .assetsignore)
   "rules": [
