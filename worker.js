@@ -56,6 +56,10 @@ export default {
     }
 
     // Hero image upload proxy — uses service key server-side so RLS is bypassed
+    if (url.pathname.startsWith('/sb/rest/v1/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      return handlePublicRead(request, url, cleanEnv(env));
+    }
+
     if (url.pathname === '/api/hero-upload' && request.method === 'POST') {
       return handleHeroUpload(request, url, env, ctx);
     }
@@ -989,8 +993,58 @@ function accountsReady(env) {
   return env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY && env.ADMIN_TOKEN_SECRET;
 }
 
+/* ── SUPABASE READS THROUGH CLOUDFLARE ───────────────────────────────────
+ * The free plan allows 5 GB of Supabase egress a month, and it ran out in
+ * Dec 2026. Public data that every visitor sees (published posts, live pets,
+ * active products, shop settings) is now read through Cloudflare's cache for
+ * EDGE_READ_SECONDS, so Supabase answers each query about once per Cloudflare
+ * location every few minutes instead of once per visitor or crawler hit.
+ * Changes made in the admin show on the site within that time.
+ */
+const EDGE_READ_SECONDS = 300;
+
+// GET a Supabase URL, answered from Cloudflare's cache when it has a fresh copy.
+// The cache key is the URL plus the headers that change the answer, never the keys.
+async function edgeRead(url, headers, seconds = EDGE_READ_SECONDS) {
+  const vary = ['Accept', 'Prefer', 'Range'].map((h) => headers[h] || headers[h.toLowerCase()] || '').join('|');
+  const key = new Request(`https://puppyplace.ng/__edge-read?u=${encodeURIComponent(url)}&v=${encodeURIComponent(vary)}`);
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const res = await fetch(url, { headers });
+  if (!res.ok) return res;
+  const body = await res.arrayBuffer();
+  const keep = new Headers({ 'Content-Type': res.headers.get('Content-Type') || 'application/json', 'Cache-Control': `public, max-age=${seconds}` });
+  const range = res.headers.get('Content-Range');
+  if (range) keep.set('Content-Range', range);
+  const out = new Response(body, { status: res.status, headers: keep });
+  await cache.put(key, out.clone()).catch(() => {});
+  return out;
+}
+
+// The home and shop pages read these tables with supabase-js. Their GETs are
+// sent here instead (see ppCdnFetch in index.html and shop.html) and answered
+// from the cache with the public key, so the visitor's own sign-in never
+// changes what is cached. Anything else still goes to Supabase directly.
+const PUBLIC_READ_TABLES = new Set(['blog_posts', 'shop_products', 'store_settings']);
+
+async function handlePublicRead(request, url, env) {
+  const table = url.pathname.slice('/sb/rest/v1/'.length);
+  if (!env.SUPABASE_URL || !PUBLIC_READ_TABLES.has(table)) return jsonResp({ error: 'Not found' }, 404);
+  const headers = { ...sbKeyHeaders(env.SUPABASE_ANON || '') };
+  for (const h of ['Accept', 'Prefer', 'Range']) { const v = request.headers.get(h); if (v) headers[h] = v; }
+  const res = await edgeRead(`${env.SUPABASE_URL}/rest/v1/${table}${url.search}`, headers);
+  const out = new Headers(res.headers);
+  out.set('Access-Control-Allow-Origin', '*');
+  const body = res.ok ? viaCdn(await res.text()) : await res.text();
+  return new Response(request.method === 'HEAD' ? null : body, { status: res.status, headers: out });
+}
+
 async function sbJson(env, path, init = {}) {
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { ...sbHeaders(env), ...(init.headers || {}) } });
+  const { edgeCache, ...rest } = init;
+  const url = `${env.SUPABASE_URL}/rest/v1/${path}`;
+  const headers = { ...sbHeaders(env), ...(rest.headers || {}) };
+  const res = edgeCache ? await edgeRead(url, headers, edgeCache) : await fetch(url, { ...rest, headers });
   const text = await res.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
@@ -2110,7 +2164,8 @@ async function handleImage(request, url, env, ctx) {
   }
   const asked = Number(url.searchParams.get('w'));
   const width = IMG_WIDTHS.includes(asked) ? asked : IMG_DEFAULT_WIDTH;
-  const webp = IMG_RESIZABLE.test(path) && /image\/webp/.test(request.headers.get('Accept') || '');
+  // The site icon (also the browser-tab icon) is always sent as the PNG it is
+  const webp = IMG_RESIZABLE.test(path) && decodeURIComponent(path) !== SITE_ICON && /image\/webp/.test(request.headers.get('Accept') || '');
   const variant = webp ? `w${width}.webp` : 'original';
 
   const cache = caches.default;
@@ -2769,7 +2824,7 @@ async function handleAdminData(request, env) {
 // GET /api/pets → live pets for the home page; "contact" says whether the seller can be reached
 async function handlePublicPets(env) {
   if (!env.SUPABASE_URL) return jsonResp({ error: 'Server not configured' }, 503);
-  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&limit=500&select=${PET_LIST_FIELDS},created_at,whatsapp`);
+  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&limit=500&select=${PET_LIST_FIELDS},created_at,whatsapp`, { edgeCache: EDGE_READ_SECONDS });
   if (!r.ok) return jsonResp({ error: 'Could not load pets' }, 502);
   const pets = availableFirst(r.body).map(({ whatsapp, ...p }) => ({ ...p, contact: !p.sold_at && Boolean(String(whatsapp || '').replace(/\D/g, '')) }));
   return new Response(viaCdn(JSON.stringify({ pets })), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } });
@@ -2801,7 +2856,7 @@ function productImages(p) {
 
 async function handleMetaShopFeed(env) {
   if (!env.SUPABASE_URL) return new Response('Server not configured', { status: 503 });
-  const r = await sbJson(env, 'shop_products?active=eq.true&select=id,name,slug,description,brand,price,original_price,image_url,category,pet_type&order=name.asc&limit=5000');
+  const r = await sbJson(env, 'shop_products?active=eq.true&select=id,name,slug,description,brand,price,original_price,image_url,category,pet_type&order=name.asc&limit=5000', { edgeCache: 3600 });
   if (!r.ok) return new Response('Could not load products', { status: 502 });
   const money = (n) => `${Number(n).toFixed(2)} NGN`;
   const head = ['id', 'title', 'description', 'availability', 'condition', 'price', 'sale_price', 'link', 'image_link', 'additional_image_link', 'brand', 'product_type'];
@@ -3319,7 +3374,7 @@ function matchBreedPage(pathname) {
 }
 
 async function getLivePets(env) {
-  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&select=${PET_LIST_FIELDS},created_at`);
+  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&select=${PET_LIST_FIELDS},created_at`, { edgeCache: EDGE_READ_SECONDS });
   if (!r.ok) throw new Error(`pets ${r.status}`);
   return Array.isArray(r.body) ? availableFirst(r.body) : [];
 }
@@ -3725,9 +3780,9 @@ const petChanged = p => newestDate(p.updated_at, p.created_at, p.sold_at);
 async function servePetPage(slug, env) {
   if (!env.SUPABASE_URL) return html(petErrorPage('Server not configured.'), 503);
   try {
-    const res = await fetch(
+    const res = await edgeRead(
       `${env.SUPABASE_URL}/rest/v1/pets?slug=eq.${encodeURIComponent(slug)}&active=eq.true&select=*`,
-      { headers: sbHeaders(env) }
+      sbHeaders(env)
     );
     const rows = await res.json();
     if (!rows || !rows.length) return html(petNotFoundPage(), 404);
@@ -4570,9 +4625,9 @@ async function getBlogPosts(env, { limit = 100, excludeSlug = '', category = '' 
   if (!env.SUPABASE_URL) return [];
   const exclude = excludeSlug ? `&slug=neq.${encodeURIComponent(excludeSlug)}` : '';
   const cat = category ? `&category=eq.${encodeURIComponent(category)}` : '';
-  const res = await fetch(
+  const res = await edgeRead(
     `${env.SUPABASE_URL}/rest/v1/blog_posts?status=eq.published${exclude}${cat}&select=${BLOG_LIST_FIELDS}&order=published_at.desc&limit=${limit}`,
-    { headers: sbPublicHeaders(env) }
+    sbPublicHeaders(env), EDGE_READ_SECONDS
   );
   if (!res.ok) throw new Error(`Supabase ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return (await res.json()) || [];
@@ -4588,9 +4643,9 @@ async function getBlogPost(slug, env) {
     filters.push(`id=eq.${encodeURIComponent(clean)}`);
   }
   for (const f of filters) {
-    const res = await fetch(
+    const res = await edgeRead(
       `${env.SUPABASE_URL}/rest/v1/blog_posts?${f}&status=eq.published&select=*&limit=1`,
-      { headers: sbPublicHeaders(env) }
+      sbPublicHeaders(env)
     );
     if (!res.ok) throw new Error(`Supabase ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const rows = await res.json();
@@ -4972,7 +5027,7 @@ function errorPage(msg) {
 async function sitemapRows(env, table, filter) {
   for (const fields of ['slug,updated_at', 'slug,created_at', 'slug']) {
     try {
-      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${filter}&select=${fields}`, { headers: sbHeaders(env) });
+      const res = await edgeRead(`${env.SUPABASE_URL}/rest/v1/${table}?${filter}&select=${fields}`, sbHeaders(env), EDGE_READ_SECONDS);
       if (!res.ok) { console.error(`sitemap ${table} (${fields}): ${res.status} ${(await res.text()).slice(0, 200)}`); continue; }
       const rows = await res.json();
       if (Array.isArray(rows)) return rows;
@@ -5261,7 +5316,7 @@ async function serveProduct(slugOrId, env) {
     const base = env.SUPABASE_URL;
 
     // 1. Try slug column lookup
-    const slugRes = await fetch(`${base}/rest/v1/shop_products?slug=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, { headers: h });
+    const slugRes = await edgeRead(`${base}/rest/v1/shop_products?slug=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, h);
     if (slugRes.ok) {
       const rows = await slugRes.json();
       if (rows && rows.length) product = rows[0];
@@ -5269,7 +5324,7 @@ async function serveProduct(slugOrId, env) {
 
     // 2. Try direct ID lookup
     if (!product) {
-      const idRes = await fetch(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, { headers: h });
+      const idRes = await edgeRead(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, h);
       if (idRes.ok) {
         const rows = await idRes.json();
         if (rows && rows.length) product = rows[0];
@@ -5281,7 +5336,7 @@ async function serveProduct(slugOrId, env) {
       const sep = slugOrId.lastIndexOf('--');
       if (sep >= 0) {
         const extractedId = slugOrId.slice(sep + 2);
-        const idRes = await fetch(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(extractedId)}&active=eq.true&select=slug`, { headers: h });
+        const idRes = await edgeRead(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(extractedId)}&active=eq.true&select=slug`, h);
         if (idRes.ok) {
           const rows = await idRes.json();
           if (rows && rows.length && rows[0].slug) {
@@ -5310,17 +5365,17 @@ async function serveProduct(slugOrId, env) {
     const h = sbHeaders(env);
     const base = env.SUPABASE_URL;
     const catFilter = product.category ? `&category=eq.${encodeURIComponent(product.category)}` : '';
-    const relRes = await fetch(
+    const relRes = await edgeRead(
       `${base}/rest/v1/shop_products?active=eq.true&id=neq.${encodeURIComponent(product.id)}${catFilter}&select=id,name,slug,emoji,image_url,category,price,original_price&order=created_at.desc&limit=5`,
-      { headers: h }
+      h
     );
     if (relRes.ok) related = await relRes.json() || [];
     // If same-category has fewer than 4, fill up with other products
     if (related.length < 4) {
       const excludeIds = [product.id, ...related.map(r => r.id)].map(id => `id=neq.${encodeURIComponent(id)}`).join('&');
-      const fillRes = await fetch(
+      const fillRes = await edgeRead(
         `${base}/rest/v1/shop_products?active=eq.true&${excludeIds}&select=id,name,slug,emoji,image_url,category,price,original_price&order=created_at.desc&limit=${5 - related.length}`,
-        { headers: h }
+        h
       );
       if (fillRes.ok) {
         const fill = await fillRes.json() || [];

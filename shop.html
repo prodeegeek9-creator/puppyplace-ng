@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
+<meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://puppyplace.ng/img/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <meta name="google-adsense-account" content="ca-pub-4218810555810518">
 <link rel="canonical" href="https://puppyplace.ng/shop.html"/>
@@ -804,7 +804,15 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 const ppSize = (u, w) => (typeof u === 'string' && /^(https:\/\/puppyplace\.ng)?\/img\//.test(u) && !u.includes('?')) ? `${u}?w=${w}` : u;
 // Photo links from the database point at Cloudflare's cached copies (/img/) rather
 // than Supabase, so visitors' downloads don't use up the Supabase plan.
-const ppCdnFetch = (input, init) => fetch(input, init).then(async (res) => {
+// Public reads (posts, products, shop settings) go through puppyplace.ng/sb/,
+// which answers from Cloudflare's cache instead of Supabase for every visitor.
+const ppPublicRead = (input, init) => {
+  const u = typeof input === 'string' ? input : (input && input.url) || '';
+  const base = (window.PPCONFIG && window.PPCONFIG.SUPABASE_URL) || '';
+  const m = base && u.startsWith(base + '/rest/v1/') && u.slice(base.length + 9).match(/^(blog_posts|shop_products|store_settings)(\?|$)/);
+  return m && (!init || !init.method || init.method === 'GET') ? '/sb/rest/v1/' + u.slice(base.length + 9) : input;
+};
+const ppCdnFetch = (input, init) => fetch(ppPublicRead(input, init), init).then(async (res) => {
   if (res.status === 204 || !/json/.test(res.headers.get('Content-Type') || '')) return res;
   const text = (await res.text()).replace(/https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/hero-images\//g, '/img/');
   return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
