@@ -2,9 +2,6 @@
   "name": "puppyplace-ng",
   "compatibility_date": "2026-05-01",
   "main": "worker.js",
-  // Builds blog-posts.gen.js from the post files in content/blog/ before every
-  // deploy (and before `wrangler dev`), so a new post file is all it takes
-  "build": { "command": "node scripts/build-blog.mjs" },
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
