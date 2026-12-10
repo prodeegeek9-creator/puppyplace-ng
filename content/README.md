@@ -7,9 +7,10 @@ letters, numbers and dashes only, and never rename a live post's file (that
 changes its address; if you must, add the old slug to `RETIRED_POSTS` in
 `worker.js` so the old link redirects).
 
-The blog is built into the Worker at deploy time
-(`node scripts/build-blog.mjs`, run automatically by `wrangler deploy`), so
-reading the blog never touches Supabase. Comments under posts still live in
+After adding or changing a post, run `node scripts/build-blog.mjs` and commit
+the updated `blog-posts.gen.js` with it. That file is bundled into the Worker,
+so reading the blog never touches Supabase. A GitHub check fails if it is out
+of date. Comments under posts still live in
 Supabase (`blog_comments`).
 
 ## Writing a post
@@ -50,7 +51,7 @@ Header fields (only `title` and `published_at` are required):
 | Field | What it does |
 | --- | --- |
 | `title` | Headline (the page's H1) |
-| `published_at` | `YYYY-MM-DD` (or a full ISO time). A future date schedules the post: it goes live once the date passes (the next request after it, no deploy needed). |
+| `published_at` | `YYYY-MM-DD` (or a full ISO time). A future date schedules the post: it goes live once the date passes, with no new deploy. |
 | `updated_at` | Shown to Google as the last change |
 | `category` | One of: Poisoning & First Aid, Fleas, Ticks & Worms, Health & Emergencies, Food & Nutrition, Grooming & Hygiene, Training & Behaviour, Puppy & Kitten Care, Breeds & Buying, Pet Care Tips. Anything else is placed by its title words. |
 | `excerpt` | Card text on the blog list |
@@ -67,8 +68,7 @@ only H1), paragraphs, `**bold**`, `*italic*`, `` `code` ``, links, images,
 `-` and `1.` lists, `>` quotes, `---` rules and `|` tables. A paragraph that
 starts with an HTML tag is kept as raw HTML, for anything else.
 
-Check a post builds before pushing: `node scripts/build-blog.mjs` (it stops
-with the file and line on any mistake).
+`node scripts/build-blog.mjs` stops with the file and line on any mistake.
 
 ## Importing from Supabase
 

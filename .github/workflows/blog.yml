@@ -1,0 +1,17 @@
+name: Blog
+on:
+  push:
+    paths: ['content/**', 'scripts/**', 'blog-posts.gen.js']
+  pull_request:
+    paths: ['content/**', 'scripts/**', 'blog-posts.gen.js']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Post files build and blog-posts.gen.js is up to date
+        run: |
+          node scripts/build-blog.mjs
+          git diff --exit-code blog-posts.gen.js || { echo "::error::Run node scripts/build-blog.mjs and commit blog-posts.gen.js"; exit 1; }
