@@ -1,7 +1,7 @@
 // Shared helpers for the static blog: reading post files and turning Markdown
 // into HTML. Used by build-blog.mjs (runs before every deploy) and
 // import-blog.mjs (one-off import of the old Supabase posts).
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname, basename } from 'node:path';
 
 export const POST_SLUG = /^[a-z0-9][a-z0-9-]{0,159}$/;
@@ -150,6 +150,7 @@ export function wordCount(html) {
 
 // Every post in dir, newest first, as the rows the Worker renders.
 export function loadPosts(dir) {
+  if (!existsSync(dir)) return [];
   const files = readdirSync(dir).filter((f) => /\.(md|html)$/.test(f) && !f.startsWith('_')).sort();
   const posts = [];
   const seen = new Map();
