@@ -772,7 +772,10 @@ input,select,textarea{font-family:'Nunito',sans-serif}
         <div class="panel" id="panelBlog">
           <div class="blog-toolbar">
             <div style="font-size:15px;font-weight:800;color:var(--black)">All Posts</div>
-            <button class="add-btn" onclick="openBlogForm()">＋ New Post</button>
+          </div>
+          <div style="background:#fff3e8;border-left:4px solid var(--orange);border-radius:8px;padding:14px 18px;margin:0 0 16px;font-size:14px;line-height:1.6">
+            <strong>The blog now lives in the website's code</strong> (one file per post in <code>content/blog/</code>), so it no longer uses Supabase.
+            This list shows what is live on the site. To add or change a post, send the text to Claude, who adds it to the code and it goes live on the next deploy.
           </div>
           <div class="blog-table-wrap">
             <table class="blog-table">
@@ -2997,10 +3000,12 @@ async function clearAllProducts(){
    ══════════════════════════════════════ */
 let _blogPosts = [];
 
+// Read-only: posts are files in content/blog/ in the repo, served by the Worker
 async function loadBlogPosts() {
-  const { data, error } = await sbAdmin.from('blog_posts').select('*').order('created_at', { ascending: false });
-  if (error) { console.error('Blog load:', error.message); return; }
-  _blogPosts = data || [];
+  try {
+    const r = await fetch('/api/blog-posts?limit=100');
+    _blogPosts = r.ok ? await r.json() : [];
+  } catch (e) { console.error('Blog load:', e.message); _blogPosts = []; }
   renderBlogTable();
   document.getElementById('sbBlogCount').textContent = _blogPosts.length;
 }
@@ -3008,26 +3013,19 @@ async function loadBlogPosts() {
 function renderBlogTable() {
   const tbody = document.getElementById('blogTableBody');
   if (!_blogPosts.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-table"><div class="empty-table-ico">📝</div><div>No posts yet — click "+ New Post" to create one</div></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-table"><div class="empty-table-ico">📝</div><div>No posts yet</div></td></tr>';
     return;
   }
   tbody.innerHTML = _blogPosts.map(p => {
     const date = p.published_at ? new Date(p.published_at).toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'}) : '—';
-    const isPublished = p.status === 'published';
-    const pubBadge = isPublished
-      ? '<span class="pub-badge pub-yes">Published</span>'
-      : '<span class="pub-badge pub-no">Draft</span>';
+    const href = '/posts/' + encodeURIComponent(p.slug) + '.html';
     return `<tr>
-      <td><div style="font-weight:800;color:var(--black);max-width:280px">${escAdm(p.title)}</div><div style="font-size:12px;color:var(--gray);margin-top:2px">/posts/${escAdm(p.slug)}.html</div></td>
+      <td><div style="font-weight:800;color:var(--black);max-width:280px">${escAdm(p.title)}</div><div style="font-size:12px;color:var(--gray);margin-top:2px">${escAdm(href)}</div></td>
       <td><span style="font-size:12px;font-weight:800;color:${escAdm(p.cat_color||'#ED6436')}">${escAdm(p.category||'General')}</span></td>
       <td>${escAdm(p.author||'—')}</td>
       <td style="white-space:nowrap">${escAdm(date)}</td>
-      <td>${pubBadge}</td>
-      <td><div class="action-btns">
-        <button class="act-btn" title="Edit" onclick="editBlogPost('${escAdm(p.id)}')">✏️</button>
-        <button class="act-btn" title="${isPublished?'Unpublish':'Publish'}" onclick="togglePublish('${escAdm(p.id)}',${!isPublished})">${isPublished?'🔒':'🚀'}</button>
-        <button class="act-btn del" title="Delete" onclick="deleteBlogPost('${escAdm(p.id)}')">🗑️</button>
-      </div></td>
+      <td><span class="pub-badge pub-yes">Live</span></td>
+      <td><div class="action-btns"><a class="act-btn" title="View" href="${escAdm(href)}" target="_blank" rel="noopener">👁️</a></div></td>
     </tr>`;
   }).join('');
 }
@@ -3406,7 +3404,7 @@ async function renderHomepagePanel() {
 
   const [hps, blogRes] = await Promise.all([
     getHpSettings(),
-    sbAdmin.from('blog_posts').select('id,title').eq('status','published').order('published_at',{ascending:false}).limit(6),
+    fetch('/api/blog-posts?limit=6').then(r => r.ok ? r.json() : []).then(data => ({ data })).catch(() => ({ data: [] })),
   ]);
 
   const bannerCards = hps.bannerCards || ['','',''];
