@@ -4684,7 +4684,8 @@ function closestSlug(slug, candidates, min = 0.75) {
   return bestScore >= min ? best : null;
 }
 
-const BLOG_LIST_FIELDS = ['id', 'slug', 'title', 'category', 'cat_color', 'emoji', 'bg_color', 'excerpt', 'author', 'published_at', 'read_time', 'featured_image'];
+// focus_keyword: the n8n blog workflow reads every post's slug, title and keyword (limit=5000) to avoid repeating a topic
+const BLOG_LIST_FIELDS = ['id', 'slug', 'title', 'category', 'cat_color', 'emoji', 'bg_color', 'excerpt', 'author', 'published_at', 'read_time', 'featured_image', 'focus_keyword'];
 const listFields = p => Object.fromEntries(BLOG_LIST_FIELDS.map(k => [k, p[k] ?? null]));
 
 function getBlogPosts({ limit = 100 } = {}) {
@@ -4701,7 +4702,7 @@ function getBlogPost(slug) {
 
 // Public listing used by index.html and blog.html
 async function handleBlogPosts(url, env) {
-  const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
+  const limit = Math.min(5000, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
   return new Response(viaCdn(JSON.stringify(getBlogPosts({ limit }))), {
     headers: {
       'Content-Type':  'application/json; charset=utf-8',
