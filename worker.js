@@ -2903,7 +2903,18 @@ async function handlePublicPets(env) {
   if (!env.SUPABASE_URL) return jsonResp({ error: 'Server not configured' }, 503);
   const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&limit=500&select=${PET_LIST_FIELDS},created_at,whatsapp`, { edgeCache: EDGE_READ_SECONDS });
   if (!r.ok) return jsonResp({ error: 'Could not load pets' }, 502);
-  const pets = availableFirst(r.body).map(({ whatsapp, ...p }) => ({ ...p, contact: !p.sold_at && Boolean(String(whatsapp || '').replace(/\D/g, '')) }));
+  // Each pet carries its breed (as the breed pages file it), so the homepage can
+  // group listings by breed and link each group to that breed's page.
+  const pets = availableFirst(r.body).map(({ whatsapp, ...p }) => {
+    const b = petBreedOf(p);
+    return {
+      ...p,
+      contact: !p.sold_at && Boolean(String(whatsapp || '').replace(/\D/g, '')),
+      breed_slug: b ? b.slug : null,
+      breed_name: b ? b.name : null,
+      breed_page: b ? petsPagePath(null, null, false, b) : null,
+    };
+  });
   return new Response(viaCdn(JSON.stringify({ pets })), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } });
 }
 

@@ -343,6 +343,15 @@ img { max-width: 100%; height: auto; display: block; }
 .lbl-sale,.lbl-new,.lbl-hot,.lbl-best{font-size:11px;font-weight:900;padding:4px 12px;border-radius:50px;text-transform:uppercase;display:inline-block;letter-spacing:0.05em;}
 
 /* === PET CARDS === */
+.pet-group { margin-bottom: 36px; }
+.pet-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.pet-group-head h3 { font-size: 20px; font-weight: 900; color: var(--black); }
+.pet-group-head h3 small { font-size: 13px; font-weight: 700; color: var(--gray); margin-left: 6px; }
+.pet-group-more { font-size: 14px; font-weight: 800; color: var(--orange); text-decoration: none; white-space: nowrap; }
+.pet-group-more:hover { text-decoration: underline; }
+.pet-group-foot { text-align: center; margin-top: 14px; }
+.pet-group-foot a { display: inline-block; font-size: 14px; font-weight: 800; color: var(--black); border: 2px solid var(--border); border-radius: 50px; padding: 9px 22px; text-decoration: none; transition: all var(--trans); }
+.pet-group-foot a:hover { border-color: var(--orange); color: var(--orange); }
 .pet-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(240px,1fr)); gap: 20px; }
 .pet-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; cursor: pointer; transition: all var(--trans); box-shadow: var(--shadow); }
 .pet-card:hover { border-color: var(--orange); transform: translateY(-5px); box-shadow: var(--shadow2); }
@@ -1022,7 +1031,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
         <div class="sec-head">
           <div class="sec-head-left"><div class="sec-head-label">Adopt &amp; Buy</div><h2>Find Your <span>Companion</span></h2></div>
         </div>
-        <div class="pet-grid" id="petGrid"></div>
+        <div id="petGrid"></div>
         <div class="see-more-wrap">
           <a href="/pets.html" class="see-more-btn">🐾 See All Pets for Sale &amp; Adoption →</a>
         </div>
@@ -1836,7 +1845,7 @@ async function renderPets() {
       Reptile:    { e: '🦎', bg: 'linear-gradient(135deg,#f1f8e9,#dcedc8)' },
     };
     const def = { e: '🐾', bg: 'linear-gradient(135deg,#fafafa,#f0f0f0)' };
-    g.innerHTML = pets.map(p => {
+    const card = p => {
       const { e, bg } = typeMap[p.type] || def;
       const isAdopt = p.listing_type === 'adoption';
       // Sold (or adopted): still shown, stamped and greyed, after the pets still available.
@@ -1875,6 +1884,42 @@ async function renderPets() {
             ${wa && p.slug ? `<a href="/pets/${encodeURIComponent(p.slug)}?contact=whatsapp" class="btn-primary pt-cta" onclick="event.stopPropagation()">Contact</a>` : ''}
           </div>
         </div>
+      </div>`;
+    };
+
+    // Grouped by breed, at most 8 a group: these breeds first, in this order, then
+    // any other breed with at least 5 listings (most listed first), then the rest
+    // together. Each group links to its breed's page on the pets page.
+    const PER_GROUP = 8, MIN_GROUP = 5;
+    const FIRST = ['german-shepherd', 'lhasa-apso', 'american-eskimo'];
+    const byBreed = new Map();
+    for (const p of pets) {
+      if (!p.breed_slug) continue;
+      if (!byBreed.has(p.breed_slug)) byBreed.set(p.breed_slug, []);
+      byBreed.get(p.breed_slug).push(p);
+    }
+    const slugs = [
+      ...FIRST.filter(k => byBreed.has(k)),
+      ...[...byBreed.keys()].filter(k => !FIRST.includes(k) && byBreed.get(k).length >= MIN_GROUP)
+        .sort((x, y) => byBreed.get(y).length - byBreed.get(x).length),
+    ];
+    const groups = slugs.map(k => {
+      const list = byBreed.get(k);
+      const name = list[0].breed_name;
+      return { name, list, href: list[0].breed_page || '/pets.html', more: `See all ${name} listings` };
+    });
+    const grouped = new Set(groups.flatMap(gr => gr.list));
+    const rest = pets.filter(p => !grouped.has(p));
+    if (rest.length) groups.push({ name: groups.length ? 'More Pets' : 'Pets', list: rest, href: '/pets.html', more: 'See all pets' });
+    g.innerHTML = groups.map(gr => {
+      const n = gr.list.length;
+      return `<div class="pet-group">
+        <div class="pet-group-head">
+          <h3>${escHtml(gr.name)}<small>${n} listing${n === 1 ? '' : 's'}</small></h3>
+          <a class="pet-group-more" href="${escHtml(gr.href)}">See more →</a>
+        </div>
+        <div class="pet-grid">${gr.list.slice(0, PER_GROUP).map(card).join('')}</div>
+        ${n > PER_GROUP ? `<div class="pet-group-foot"><a href="${escHtml(gr.href)}">${escHtml(gr.more)} (${n}) →</a></div>` : ''}
       </div>`;
     }).join('');
   } catch (err) {
