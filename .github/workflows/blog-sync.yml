@@ -1,0 +1,42 @@
+# Copies new blog posts into the repo. The n8n workflow "Puppyplace Social
+# Posting" still saves each day's post to Supabase; every 15 minutes this
+# reads the posts of the last 3 days through the site's cached public read
+# (no key, next to no Supabase egress), writes any that aren't here yet as
+# content/blog/<slug>.html with their photo in images/blog/, and pushes to
+# main, which redeploys the site. Until then worker.js shows a new post
+# straight from Supabase, so links shared at publish time work.
+name: Blog sync
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: blog-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Fetch recent posts
+        run: |
+          since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          curl -sf --retry 3 -o /tmp/recent.json \
+            "https://puppyplace.ng/sb/rest/v1/blog_posts?status=eq.published&published_at=gte.${since}&select=*&order=published_at.asc&limit=50"
+          echo "posts in the last 3 days: $(node -e "console.log(require('/tmp/recent.json').length)")"
+      - name: Write new post files
+        run: |
+          node scripts/import-blog.mjs /tmp/recent.json --images
+          node scripts/build-blog.mjs
+      - name: Commit and push
+        run: |
+          git add content/blog images/blog
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git config user.name "PuppyPlace blog sync"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Blog: add $(git diff --cached --name-only -- content/blog | sed 's#content/blog/##;s#\.html##' | paste -sd, -)"
+          git push

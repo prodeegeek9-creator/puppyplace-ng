@@ -8,9 +8,13 @@ changes its address; if you must, add the old slug to `RETIRED_POSTS` in
 `worker.js` so the old link redirects).
 
 Cloudflare runs `node scripts/build-blog.mjs` on every deploy, which bundles
-the posts into the Worker, so committing a post file to main is all it takes
-(the n8n "Puppyplace Social Posting" workflow does exactly that). Reading the
-blog never touches Supabase. A GitHub check flags a malformed post. Comments under posts still live in
+the posts into the Worker, so committing a post file to main is all it takes.
+Reading the blog never touches Supabase. A GitHub check flags a malformed post.
+
+The n8n workflow "Puppyplace Social Posting" still saves its daily post to
+Supabase. `.github/workflows/blog-sync.yml` copies new ones into this folder
+every 15 minutes (photo included), and until then `worker.js` serves a post
+from the last 3 days straight from Supabase so shared links work at once. Comments under posts still live in
 Supabase (`blog_comments`).
 
 ## Writing a post

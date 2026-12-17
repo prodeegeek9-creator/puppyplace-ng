@@ -4474,8 +4474,8 @@ async function servePost(slug, env) {
     const to = RETIRED_POSTS[slug];
     return Response.redirect(`https://puppyplace.ng${to ? postPath({ slug: to }) : '/blog.html'}`, 301);
   }
-  const post = getBlogPost(slug);
   const all = getAllPosts();
+  const post = getBlogPost(slug) || await getFreshPost(slug, env);
   if (!post) {
     const match = closestSlug(slug, all.map(p => p.slug).filter(Boolean));
     if (match) return Response.redirect(`https://puppyplace.ng${postPath({ slug: match })}`, 301);
@@ -4690,6 +4690,27 @@ const listFields = p => Object.fromEntries(BLOG_LIST_FIELDS.map(k => [k, p[k] ??
 
 function getBlogPosts({ limit = 100 } = {}) {
   return getAllPosts().slice(0, limit).map(listFields);
+}
+
+// A post n8n saved to Supabase in the last FRESH_POST_DAYS that the blog sync
+// (.github/workflows/blog-sync.yml, every 15 minutes) hasn't copied into the
+// repo yet, so a link shared the moment it is published already works. Read
+// through Cloudflare's cache; only asked for slugs the bundled blog lacks.
+const FRESH_POST_DAYS = 3;
+async function getFreshPost(slug, env) {
+  if (!env.SUPABASE_URL || !POST_SLUG.test(slug)) return null;
+  const since = new Date(Date.now() - FRESH_POST_DAYS * 864e5).toISOString().slice(0, 13) + ':00:00Z';
+  try {
+    const res = await edgeRead(
+      `${env.SUPABASE_URL}/rest/v1/blog_posts?slug=eq.${encodeURIComponent(slug.toLowerCase())}&status=eq.published&published_at=gte.${since}&select=*&limit=1`,
+      sbPublicHeaders(env)
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return (Array.isArray(rows) && rows[0]) || null;
+  } catch {
+    return null;
+  }
 }
 
 function getBlogPost(slug) {
