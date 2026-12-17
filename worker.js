@@ -1,4 +1,6 @@
 import BLOG_TEMPLATE from './templates/blog.html';
+// Blog posts, built from content/blog/ by scripts/build-blog.mjs at deploy time
+import BLOG_POSTS from './blog-posts.gen.js';
 import PETS_TEMPLATE from './templates/pets.html';
 import { renderPetCard, ageWeeks, MAIN_TYPES } from './pet-cards.js';
 import { BREED_GUIDES, FACT_LABELS } from './breeds/index.js';
@@ -2017,6 +2019,7 @@ const COMMENT_MAX = 1000;
 const COMMENTS_PER_HOUR = 5;
 const COMMENTS_PER_DAY = 20;
 const POST_SLUG = /^[a-z0-9][a-z0-9-]{0,159}$/i;
+const COMMENTS_CACHE_SECONDS = 120;
 const LINK_IN_TEXT = /https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(com|ng|net|org|io|co|info|biz|xyz|me|shop|store|online|site|link|top)\b/i;
 const EMAIL_IN_TEXT = /\S+@\S+\.\S+/;
 const PHONE_IN_TEXT = /\+?\d[\d\s().-]{8,}\d/;
@@ -2043,7 +2046,9 @@ const publicComment = (c) => ({ id: c.id, name: c.author_name, body: c.body, at:
 async function handleBlogCommentsList(url, env) {
   const slug = url.searchParams.get('slug') || '';
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !POST_SLUG.test(slug)) return userJson({ ok: true, comments: [], ready: false });
-  const r = await sbJson(env, `blog_comments?post_slug=eq.${encodeURIComponent(slug)}&status=eq.published&select=id,author_name,body,created_at,is_team,parent_id&order=created_at.asc&limit=300`);
+  // Read through Cloudflare's cache (COMMENTS_CACHE_SECONDS) so every blog
+  // view doesn't cost a Supabase query; the writer sees their own comment at once
+  const r = await sbJson(env, `blog_comments?post_slug=eq.${encodeURIComponent(slug)}&status=eq.published&select=id,author_name,body,created_at,is_team,parent_id&order=created_at.asc&limit=300`, { edgeCache: COMMENTS_CACHE_SECONDS });
   if (!r.ok) return userJson({ ok: true, comments: [], ready: false });
   return userJson({ ok: true, comments: r.body.map(publicComment), ready: true });
 }
@@ -2061,8 +2066,8 @@ async function handleBlogCommentPost(request, url, env, ctx) {
   if (!POST_SLUG.test(slug)) return userJson({ error: 'That article was not found.' }, 404);
   if (body.length < 2) return userJson({ error: 'Write a comment first.' }, 400);
 
-  const post = await sbJson(env, `blog_posts?slug=eq.${encodeURIComponent(slug)}&status=eq.published&select=id,slug,title&limit=1`);
-  if (!post.ok || !post.body[0]) return userJson({ error: 'That article was not found.' }, 404);
+  const article = getAllPosts().find((p) => p.slug === slug);
+  if (!article) return userJson({ error: 'That article was not found.' }, 404);
 
   const hour = new Date(Date.now() - 3600e3).toISOString();
   const day = new Date(Date.now() - 864e5).toISOString();
@@ -2075,7 +2080,7 @@ async function handleBlogCommentPost(request, url, env, ctx) {
   const reason = commentHoldReason(body);
   const row = {
     post_slug: slug,
-    post_title: post.body[0].title || null,
+    post_title: article.title || null,
     account_id: me.id,
     author_name: commentName(me),
     body,
@@ -4480,20 +4485,8 @@ async function servePost(slug, env) {
     const to = RETIRED_POSTS[slug];
     return Response.redirect(`https://puppyplace.ng${to ? postPath({ slug: to }) : '/blog.html'}`, 301);
   }
-  if (!env.SUPABASE_URL) {
-    return html(errorPage('Server not configured.'), 503);
-  }
-
-  let post, all;
-  try {
-    [post, all] = await Promise.all([
-      getBlogPost(slug, env),
-      getAllPosts(env).catch(() => []),
-    ]);
-  } catch (e) {
-    console.error('post ' + slug + ':', e.message);
-    return html(errorPage('Failed to load article.'), 500);
-  }
+  const all = getAllPosts();
+  const post = getBlogPost(slug) || await getFreshPost(slug, env);
   if (!post) {
     const match = closestSlug(slug, all.map(p => p.slug).filter(Boolean));
     if (match) return Response.redirect(`https://puppyplace.ng${postPath({ slug: match })}`, 301);
@@ -4507,12 +4500,15 @@ async function servePost(slug, env) {
   const cat = blogCategory(post);
   const others = all.filter(p => p.id !== post.id);
   const related = [...others.filter(p => blogCategory(p).slug === cat.slug), ...others.filter(p => blogCategory(p).slug !== cat.slug)].slice(0, 3);
+  // Shop products are the only Supabase read on a post page; they come from
+  // Cloudflare's cache, and if Supabase is down the box just links to the shop
   const products = await getShopProducts(env).catch(() => []);
 
   return html(renderPost(post, related, matchProducts(post, products)), 200);
 }
 
-// Blog posts live in the Supabase blog_posts table
+// Blog posts are files in content/blog/ (see content/README.md), bundled into
+// the Worker at deploy time, so the blog never reads Supabase
 // Main blog categories. Posts saved as "General" (or with no category) are
 // placed by their title, so every post lands in one of these.
 const BLOG_CATS = [
@@ -4572,25 +4568,17 @@ function blogCatPath(c) {
   return `/blog/${c.slug}.html`;
 }
 
-// All published posts (list fields), cached briefly per Worker instance
-let _postsCache = { at: 0, posts: null };
-async function getAllPosts(env) {
-  if (_postsCache.posts && Date.now() - _postsCache.at < 5 * 60 * 1000) return _postsCache.posts;
-  const posts = await getBlogPosts(env, { limit: 5000 });
-  _postsCache = { at: Date.now(), posts };
-  return posts;
+// All published posts, newest first. A post dated in the future goes live
+// once its date has passed.
+function getAllPosts() {
+  const now = new Date().toISOString();
+  return BLOG_POSTS.filter(p => p.published_at <= now);
 }
 
 const BLOG_PER_PAGE = 24;
 
 async function serveBlogIndex(url, env, cat) {
-  let posts;
-  try {
-    posts = await getAllPosts(env);
-  } catch (e) {
-    console.error('blog index:', e.message);
-    return html(errorPage('Failed to load the blog.'), 500);
-  }
+  const posts = getAllPosts();
   const counts = {};
   for (const p of posts) { const c = blogCategory(p).slug; counts[c] = (counts[c] || 0) + 1; }
   const list = cat ? posts.filter(p => blogCategory(p).slug === cat.slug) : posts;
@@ -4707,59 +4695,52 @@ function closestSlug(slug, candidates, min = 0.75) {
   return bestScore >= min ? best : null;
 }
 
-const BLOG_LIST_FIELDS = 'id,slug,title,category,cat_color,emoji,bg_color,excerpt,author,published_at,read_time,featured_image';
+// focus_keyword: the n8n blog workflow reads every post's slug, title and keyword (limit=5000) to avoid repeating a topic
+const BLOG_LIST_FIELDS = ['id', 'slug', 'title', 'category', 'cat_color', 'emoji', 'bg_color', 'excerpt', 'author', 'published_at', 'read_time', 'featured_image', 'focus_keyword'];
+const listFields = p => Object.fromEntries(BLOG_LIST_FIELDS.map(k => [k, p[k] ?? null]));
 
-async function getBlogPosts(env, { limit = 100, excludeSlug = '', category = '' } = {}) {
-  if (!env.SUPABASE_URL) return [];
-  const exclude = excludeSlug ? `&slug=neq.${encodeURIComponent(excludeSlug)}` : '';
-  const cat = category ? `&category=eq.${encodeURIComponent(category)}` : '';
-  const res = await edgeRead(
-    `${env.SUPABASE_URL}/rest/v1/blog_posts?status=eq.published${exclude}${cat}&select=${BLOG_LIST_FIELDS}&order=published_at.desc&limit=${limit}`,
-    sbPublicHeaders(env), EDGE_READ_SECONDS
-  );
-  if (!res.ok) throw new Error(`Supabase ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return (await res.json()) || [];
+function getBlogPosts({ limit = 100 } = {}) {
+  return getAllPosts().slice(0, limit).map(listFields);
 }
 
-async function getBlogPost(slug, env) {
-  // Exact slug first; then the trimmed/lower-cased slug; then the post id
-  // (older links and posts saved without a slug use the id)
-  const clean = slug.trim().toLowerCase();
-  const filters = [`slug=eq.${encodeURIComponent(slug)}`];
-  if (clean && clean !== slug) filters.push(`slug=eq.${encodeURIComponent(clean)}`);
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean) || /^\d+$/.test(clean)) {
-    filters.push(`id=eq.${encodeURIComponent(clean)}`);
-  }
-  for (const f of filters) {
+// A post n8n saved to Supabase in the last FRESH_POST_DAYS that the blog sync
+// (.github/workflows/blog-sync.yml, every 15 minutes) hasn't copied into the
+// repo yet, so a link shared the moment it is published already works. Read
+// through Cloudflare's cache; only asked for slugs the bundled blog lacks.
+const FRESH_POST_DAYS = 3;
+async function getFreshPost(slug, env) {
+  if (!env.SUPABASE_URL || !POST_SLUG.test(slug)) return null;
+  const since = new Date(Date.now() - FRESH_POST_DAYS * 864e5).toISOString().slice(0, 13) + ':00:00Z';
+  try {
     const res = await edgeRead(
-      `${env.SUPABASE_URL}/rest/v1/blog_posts?${f}&status=eq.published&select=*&limit=1`,
+      `${env.SUPABASE_URL}/rest/v1/blog_posts?slug=eq.${encodeURIComponent(slug.toLowerCase())}&status=eq.published&published_at=gte.${since}&select=*&limit=1`,
       sbPublicHeaders(env)
     );
-    if (!res.ok) throw new Error(`Supabase ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) return null;
     const rows = await res.json();
-    if (rows && rows.length) return rows[0];
+    return (Array.isArray(rows) && rows[0]) || null;
+  } catch {
+    return null;
   }
-  return null;
+}
+
+function getBlogPost(slug) {
+  // Exact slug first; then the trimmed/lower-cased slug; then the old
+  // Supabase id (older links and posts saved without a slug used the id)
+  const all = getAllPosts();
+  const clean = slug.trim().toLowerCase();
+  return all.find(p => p.slug === slug) || all.find(p => p.slug === clean) || all.find(p => String(p.id) === clean) || null;
 }
 
 // Public listing used by index.html and blog.html
 async function handleBlogPosts(url, env) {
-  const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
-  try {
-    const posts = await getBlogPosts(env, { limit });
-    return new Response(viaCdn(JSON.stringify(posts)), {
-      headers: {
-        'Content-Type':  'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-      },
-    });
-  } catch (e) {
-    console.error('blog-posts:', e.message);
-    return new Response(JSON.stringify({ error: 'Failed to load posts', detail: e.message }), {
-      status: 502,
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    });
-  }
+  const limit = Math.min(5000, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
+  return new Response(viaCdn(JSON.stringify(getBlogPosts({ limit }))), {
+    headers: {
+      'Content-Type':  'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+    },
+  });
 }
 
 function html(body, status) {
@@ -4824,9 +4805,9 @@ function injectAlsoRead(content) {
 
 async function getShopProducts(env) {
   if (!env.SUPABASE_URL) return [];
-  const res = await fetch(
+  const res = await edgeRead(
     `${env.SUPABASE_URL}/rest/v1/shop_products?active=eq.true&select=id,name,slug,category,pet_type,image_url,price,emoji&limit=500`,
-    { headers: sbPublicHeaders(env) }
+    sbPublicHeaders(env)
   );
   if (!res.ok) return [];
   const rows = await res.json();
@@ -4951,16 +4932,18 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
   const pageTitle = post.meta_title || (post.title + ' — PuppyPlace Blog');
   const metaDesc  = plainText(post.meta_description || post.excerpt) || plainText(post.content, 160);
   // Proxy image through Cloudflare so social crawlers (WhatsApp etc.) hit a trusted origin
-  const imgUrl    = post.featured_image
-    ? escUrl(`https://puppyplace.ng/api/og-img?url=${encodeURIComponent(post.featured_image)}`)
-    : '';
+  // (photos kept in the repo, /images/blog/…, are already on our domain)
+  const absImg    = post.featured_image && post.featured_image.startsWith('/') ? `https://puppyplace.ng${post.featured_image}` : post.featured_image;
+  const imgUrl    = !post.featured_image ? ''
+    : post.featured_image.startsWith('/') ? escUrl(absImg)
+    : escUrl(`https://puppyplace.ng/api/og-img?url=${encodeURIComponent(post.featured_image)}`);
   const postUrl   = escUrl(`https://puppyplace.ng${postPath(post)}`);
   const jsonLd    = JSON.stringify({
     '@context':    'https://schema.org',
     '@type':       'BlogPosting',
     headline:      post.title      || '',
     description:   plainText(post.excerpt) || plainText(post.content, 200),
-    image:         post.featured_image || '',
+    image:         absImg || '',
     articleSection: cat.name,
     author:    { '@type': 'Person', name: post.author || 'Oluwafemi', jobTitle: 'Founder, PuppyPlace.ng', url: 'https://puppyplace.ng/about.html' },
     publisher: { '@type': 'Organization', name: 'PuppyPlace.ng', url: 'https://puppyplace.ng' },
@@ -5134,7 +5117,7 @@ async function serveSitemap(env) {
   // Each source is fetched on its own and a failure only drops that source,
   // so one bad query never takes the whole sitemap down
   const [posts, products, petRows, livePets] = await Promise.all([
-    getAllPosts(env).catch(e => { console.error('sitemap posts:', e.message); return []; }),
+    getAllPosts(),
     sitemapRows(env, 'shop_products', 'active=eq.true'),
     sitemapRows(env, 'pets', 'active=eq.true&order=created_at.desc'),
     getLivePets(env).catch(e => { console.error('sitemap pet pages:', e.message); return []; }),
