@@ -10,8 +10,6 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-p1deq3]   # TEMPORARY test, removed next commit
 permissions:
   contents: write
 concurrency:
@@ -32,6 +30,7 @@ jobs:
           echo "posts in the last 3 days: $(node -e "console.log(require('/tmp/recent.json').length)")"
       - name: Write new post files
         run: |
+          command -v convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
           node scripts/import-blog.mjs /tmp/recent.json --images
           node scripts/build-blog.mjs
       - name: Commit and push
