@@ -1,3 +1,4 @@
 config.js
 .wrangler
 blog-posts.gen.js
+.dev.vars

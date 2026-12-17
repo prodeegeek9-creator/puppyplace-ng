@@ -323,7 +323,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
           <input class="auth-input" id="liPass" type="password" placeholder="Your password" onkeydown="if(event.key==='Enter')doLogin()"/>
           <div class="auth-err" id="liPassErr">Password must be at least 6 characters</div>
         </div>
-        <div style="text-align:right;margin-bottom:18px"><span style="font-size:13px;color:var(--orange);cursor:pointer;font-weight:800" onclick="showToast('Password reset coming soon!','ok')">Forgot password?</span></div>
+        <div style="text-align:right;margin-bottom:18px"><span style="font-size:13px;color:var(--orange);cursor:pointer;font-weight:800" onclick="doForgotPassword()" role="button" tabindex="0">Forgot password?</span></div>
         <button class="auth-btn" onclick="doLogin()"><span>Sign In</span><div class="spin" id="loginSpin"></div></button>
       </div>
       <div id="loginPhone" style="display:none">
@@ -676,6 +676,30 @@ async function doLogin(){
   setSession({ id: user.id });
   loadDashboard(user);
 }
+
+/* ── FORGOT PASSWORD ── emails a reset link; the link brings the customer back
+   here signed in for recovery, and the PASSWORD_RECOVERY handler below asks
+   for the new password. */
+async function doForgotPassword(){
+  const email = document.getElementById('liEmail').value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    document.getElementById('liEmail').classList.add('err');
+    document.getElementById('liEmailErr').classList.add('show');
+    showToast('Type your email address first, then tap Forgot password','err');
+    return;
+  }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/account.html' });
+  if(error){ showToast('Could not send the reset email. Please try again.','err'); return; }
+  showToast('If that email has an account, a reset link is on its way','ok');
+}
+sb.auth.onAuthStateChange(async (event) => {
+  if(event !== 'PASSWORD_RECOVERY') return;
+  const pass = prompt('Choose a new password (at least 6 characters):');
+  if(!pass) return;
+  if(pass.length < 6){ showToast('Password must be at least 6 characters','err'); return; }
+  const { error } = await sb.auth.updateUser({ password: pass });
+  showToast(error ? 'Could not change the password. Please try again.' : 'Password changed', error ? 'err' : 'ok');
+});
 
 /* ── REGISTER (email) ── */
 async function doRegister(){

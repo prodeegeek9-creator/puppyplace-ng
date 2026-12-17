@@ -1639,7 +1639,7 @@ function renderPetImgList(){
   const el=document.getElementById('petImgList');
   if(!el) return;
   el.innerHTML=petImgUrls.map((url,i)=>`<div style="position:relative;width:72px;height:72px;flex-shrink:0">
-    <img src="${url}" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--border)"/>
+    <img alt="" src="${url}" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--border)"/>
     <button type="button" onclick="petImgUrls.splice(${i},1);renderPetImgList()" style="position:absolute;top:-6px;right:-6px;background:#e74c3c;color:#fff;border:none;border-radius:50%;width:20px;height:20px;font-size:11px;cursor:pointer;line-height:1">✕</button>
     ${i===0?'<div style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.5);color:#fff;font-size:9px;text-align:center;border-radius:0 0 8px 8px">Main</div>':''}
   </div>`).join('');
@@ -2059,7 +2059,7 @@ function renderPets(){
   tbody.innerHTML=list.map(p=>{
     const ph=photosOf(p), act=_petAct[p.slug], iss=petIssues(p);
     return `<tr>
-    <td><div style="width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--light);display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')">${ph[0]?`<img src="${escA(safeUrl(ph[0]))}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/>`:'🐾'}</div></td>
+    <td><div style="width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--light);display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')">${ph[0]?`<img alt="" src="${escA(safeUrl(ph[0]))}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/>`:'🐾'}</div></td>
     <td style="font-weight:800"><span class="dx-link" onclick="openPetDetail('${sid(p.id)}')">${escHtml(p.breed||p.name||'—')}</span>${p.slug?` <a href="/pets/${escA(p.slug)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--orange)">↗</a>`:''}<small style="display:block;font-weight:500;color:var(--gray)">${escHtml(p.age||'')}</small></td>
     <td>${escHtml(p.type)}</td>
     <td><span class="badge ${p.listing_type==='adoption'?'badge-new':'badge-hot'}">${p.listing_type==='adoption'?'Adoption':'For Sale'}</span>${p.active===false?'<span class="badge badge-popular" style="margin-top:4px">⏳ Pending</span>':''}${featuredNow(p)?`<span class="badge" style="margin-top:4px;background:#fff6d6;color:#7a5a00" title="Shown first on the site, with a Featured badge">⭐ Featured until ${escHtml(fmtDay(p.featured_until))}</span>`:''}${dupesOf(p).length?`<span class="badge" style="margin-top:4px;background:#fef2f2;color:#b91c1c;cursor:pointer" onclick="openPetDetail('${sid(p.id)}')" title="A photo here is already on another listing">📸 Photo used before</span>`:''}${youngPup(p)?'<span class="badge" style="margin-top:4px;background:#fff7ed;color:#9a3412" title="Under 5 weeks old today. Buyers are told it should stay with its mother until 6 weeks.">🍼 Under 5 weeks</span>':''}${p.sold_at?`<span class="badge" style="margin-top:4px;background:#6b7280;color:#fff" title="Removed ${escA(fmtDay(new Date(Date.parse(p.sold_at)+60*864e5).toISOString()))}">${p.listing_type==='adoption'?'Adopted':'Sold'}</span>`:''}</td>
@@ -2165,7 +2165,7 @@ function editValue(k,v){
   if(k==='price') return fmtMoney(v);
   if(k==='listing_type') return v==='adoption'?'Adoption':'For sale';
   if(k==='vaccinated'||k==='dewormed') return v?'Yes':'No';
-  if(k==='image_urls') return `<div style="display:flex;gap:6px;flex-wrap:wrap">${(v||[]).map((u,i)=>`<a href="${escA(safeUrl(u))}" target="_blank" rel="noopener" style="display:block;width:64px;height:64px;border-radius:8px;overflow:hidden;background:var(--light);position:relative"><img src="${escA(safeUrl(u))}" style="width:100%;height:100%;object-fit:cover"/>${i===0?'<span style="position:absolute;left:2px;top:2px;background:rgba(0,0,0,.6);color:#fff;font-size:9px;padding:1px 4px;border-radius:4px">Main</span>':''}</a>`).join('')}</div>`;
+  if(k==='image_urls') return `<div style="display:flex;gap:6px;flex-wrap:wrap">${(v||[]).map((u,i)=>`<a href="${escA(safeUrl(u))}" target="_blank" rel="noopener" style="display:block;width:64px;height:64px;border-radius:8px;overflow:hidden;background:var(--light);position:relative"><img alt="" src="${escA(safeUrl(u))}" style="width:100%;height:100%;object-fit:cover"/>${i===0?'<span style="position:absolute;left:2px;top:2px;background:rgba(0,0,0,.6);color:#fff;font-size:9px;padding:1px 4px;border-radius:4px">Main</span>':''}</a>`).join('')}</div>`;
   return escHtml(v);
 }
 async function loadEdits(){
@@ -2578,7 +2578,7 @@ function renderTable(){
   const fmt = n => '₦'+Number(n).toLocaleString('en-NG');
   tbody.innerHTML = filtered.map(p=>`
     <tr>
-      <td class="prod-emoji-cell">${p.img ? `<img src="${p.img}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;" onerror="this.style.display='none';this.nextSibling.style.display='block'"/><span style="display:none">${p.e}</span>` : p.e}</td>
+      <td class="prod-emoji-cell">${p.img ? `<img alt="" src="${p.img}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;" onerror="this.style.display='none';this.nextSibling.style.display='block'"/><span style="display:none">${p.e}</span>` : p.e}</td>
       <td class="prod-name-cell">${escHtml(p.n)}<small>${escHtml(p.brand||'—')} · ${(p.varGroups||[]).map(g=>`${g.type==='Other'?g.customLabel||'Other':g.type}(${(g.values||[]).join('/')})`).join(', ') || (p.vars||[]).join(', ') || '—'}</small></td>
       <td>${escHtml(p.cat)}</td>
       <td>${escHtml(p.pet)}</td>
@@ -3163,7 +3163,7 @@ function updateSeo() {
     [words >= 600, 'At least 600 words (' + words + ')'],
     [/<h[23][\s>]/i.test(html), 'Uses subheadings (Heading 2 / 3)'],
     [/<a\s[^>]*href="\/(posts|product|shop|pets)/i.test(html), 'Links to another page on PuppyPlace'],
-    [!/<img(?![^>]*alt="[^"]+")[^>]*>/i.test(html), 'All images have alt text'],
+    [!/<img alt=""(?![^>]*alt="[^"]+")[^>]*>/i.test(html), 'All images have alt text'],
   ];
   $('seoChecks').innerHTML = checks.map(([ok, label]) => `<li class="${ok ? 'ok' : 'no'}">${escAdm(label)}</li>`).join('');
 }

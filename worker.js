@@ -42,6 +42,30 @@ export default {
   },
 
   async fetch(request, env, ctx) {
+    return withSecurityHeaders(await handleFetch(request, env, ctx));
+  },
+};
+
+// Standard browser protections on every response, unless a handler already set
+// its own. No Content-Security-Policy: AdSense, the Meta Pixel and the inline
+// page scripts load from too many places for a strict one to be safe.
+const SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=31536000',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(self "https://checkout.paystack.com")',
+};
+function withSecurityHeaders(res) {
+  if (!res || res.status === 101 || res.webSocket) return res;
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    if (!out.headers.has(k)) out.headers.set(k, v);
+  }
+  return out;
+}
+
+async function handleFetch(request, env, ctx) {
     env = cleanEnv(env);
     const url = new URL(request.url);
 
@@ -211,6 +235,11 @@ export default {
     if (postMatch) {
       let slug;
       try { slug = decodeURIComponent(postMatch[1]); } catch { slug = postMatch[1]; }
+      // One address per post: /posts/<slug> (links typed without .html) moves to
+      // the canonical /posts/<slug>.html instead of serving a duplicate page
+      if (!url.pathname.endsWith('.html') && POST_SLUG.test(slug)) {
+        return Response.redirect(`https://puppyplace.ng${postPath({ slug })}${url.search}`, 301);
+      }
       return servePost(slug, env);
     }
 
@@ -239,8 +268,7 @@ export default {
       if (probe.ok) return Response.redirect(`https://puppyplace.ng${bare}.html${url.search}`, 301);
     }
     return notFound(url, env);
-  },
-};
+}
 
 async function notFound(url, env) {
   const page = await env.ASSETS.fetch(new Request(new URL('/404.html', url.origin)));
@@ -300,7 +328,19 @@ const RETIRED_POSTS = {
   'how-beginners-can-start-coding-step-by-step': null,
   // Dec 2026: the daily news workflow is off and its posts are unpublished
   'abuja-readies-for-carnival-polo-festival-261127': null,
-  'young-nigerians-embrace-domestic-cats-pets-261122': null
+  'young-nigerians-embrace-domestic-cats-pets-261122': null,
+  // Dec 2026 AdSense clean-up: the second (shorter) post on the same topic
+  'safe-home-remedies-for-dog-toothpaste-natural-alternatives': "safe-dog-toothpaste-alternatives-natural-home-remedies",
+  'silent-killer-of-cats-kidney-disease-symptoms-prevention': "silent-killer-for-cats-kidney-disease-symptoms-prevention",
+  'what-is-the-silent-killer-of-cats-chronic-kidney-disease-symptoms': "silent-killer-for-cats-kidney-disease-symptoms-prevention",
+  'dog-foaming-at-the-mouth-causes-emergency-nigeria': "dog-foaming-at-mouth-and-shaking-emergency-causes",
+  'harmful-human-foods-for-cats-and-dogs': "harmful-foods-for-cats-and-dogs-nigeria",
+  'can-dogs-eat-garri-eba-fufu-nigeria': "can-dogs-eat-garri-nigeria",
+  'can-a-dog-recover-from-a-snake-bite-without-treatment': "can-dog-survive-snake-bite-without-treatment-nigeria",
+  'puppy-deworming-schedule-nigeria': "puppy-deworming-schedule-age-and-timing",
+  'fastest-way-to-treat-parvovirus-in-puppies': "how-to-treat-parvovirus-in-puppies",
+  'treatment-and-cure-for-dog-pooping-blood': "what-can-i-give-my-dog-to-stop-pooping-blood-treatment-guide",
+  'best-treatment-for-mange-on-dog-nigeria': "best-treatment-for-sarcoptic-mange-in-dogs"
 };
 
 // Link path for a blog post; falls back to the id for posts saved without a slug
@@ -3982,6 +4022,11 @@ function youngPuppyNote(p, weeksListed, sold, now = Date.now()) {
   return `<div class="pg-young" role="note"><b>🍼 This ${one} is still very young</b>It's ${age} old. ${many} should stay with their mother until they're at least ${MOTHER_WEEKS} weeks old, so don't take this one home before then (around ${esc(date)}). You can still contact the seller now to ask questions or reserve it.</div>`;
 }
 
+// The AdSense loader. A pet page carries it only when a breed guide fills it
+// with our own writing: a bare listing (photo, price, a line from the seller)
+// is the kind of thin, user-supplied page AdSense reviewers reject.
+const ADSENSE_SCRIPT = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4218810555810518" crossorigin="anonymous"></script>';
+
 function renderPetPage(p, guide = null, env = {}) {
   const postedText = postedLabel(p.created_at);
   const postedHtml = postedText ? `<div class="posted"><time datetime="${esc(new Date(p.created_at).toISOString())}">Posted ${esc(postedText)}</time></div>` : '';
@@ -4195,7 +4240,7 @@ function renderPetPage(p, guide = null, env = {}) {
 <meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <meta name="google-adsense-account" content="ca-pub-4218810555810518">
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4218810555810518" crossorigin="anonymous"></script>
+${guide || petInfo ? ADSENSE_SCRIPT : ''}
 <title>${esc(pageTitle)}</title>
 <meta name="description" content="${esc(metaDesc)}"/>
 <link rel="canonical" href="${petUrl}"/>
@@ -4774,6 +4819,43 @@ function plainText(s, maxLen = 160) {
   return t.length > maxLen ? t.slice(0, maxLen - 1) + '…' : t;
 }
 
+// Links between posts are written by hand or by the n8n workflow, which
+// sometimes links a slug that was never published or was retired. Point each
+// link at the live post it means (canonical .html address, following
+// RETIRED_POSTS and close slug matches); a link to no post keeps its words but
+// loses the link, so readers and crawlers never hit a 404 or a redirect chain.
+function fixPostLinks(content) {
+  if (!content || content.indexOf('/posts/') === -1) return content;
+  const slugs = getAllPosts().map(p => p.slug).filter(Boolean);
+  const live = new Set(slugs);
+  const resolve = (raw) => {
+    let slug;
+    try { slug = decodeURIComponent(raw).trim().toLowerCase(); } catch { slug = raw.toLowerCase(); }
+    for (let hops = 0; hops < 3 && Object.prototype.hasOwnProperty.call(RETIRED_POSTS, slug); hops++) {
+      slug = RETIRED_POSTS[slug];
+      if (!slug) return null;
+    }
+    if (live.has(slug)) return slug;
+    const byId = getBlogPost(slug);
+    if (byId && byId.slug) return byId.slug;
+    return closestSlug(slug, slugs);
+  };
+  return content.replace(
+    /<a\s([^>]*?)href="(?:https?:\/\/(?:www\.)?puppyplace\.ng)?\/posts\/([^"#?]+?)(?:\.html)?(#[^"]*)?"([^>]*)>([\s\S]*?)<\/a>/gi,
+    (whole, before, raw, hash, after, inner) => {
+      const slug = resolve(raw);
+      if (!slug) return inner;
+      return `<a ${before}href="${postPath({ slug })}${hash || ''}"${after}>${inner}</a>`;
+    }
+  );
+}
+
+// The post title is the page's only <h1>; a heading written as <h1> inside the
+// body becomes an <h2>
+function demoteH1(content) {
+  return content.replace(/<(\/?)h1(\s[^>]*)?>/gi, (_, close, attrs) => `<${close}h2${attrs || ''}>`);
+}
+
 function injectAlsoRead(content) {
   const linkRe = /<a\s[^>]*href="(\/posts\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
   const links = [];
@@ -4909,7 +4991,7 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
           <a class="art-cat" href="${blogCatPath(cat)}" style="background:${cat.color}">${cat.emoji} ${esc(cat.name)}</a>
           <h1 class="art-title">${esc(post.title)}</h1>
           <div class="art-meta">
-            <span>${esc(post.author || 'PuppyPlace')}</span>
+            <span>${esc(post.author || 'Oluwafemi')}</span>
             <span>·</span>
             <span>${esc(date)}</span>
             <span>·</span>
@@ -4921,7 +5003,7 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
         <a class="art-cat" href="${blogCatPath(cat)}" style="background:${cat.color}">${cat.emoji} ${esc(cat.name)}</a>
         <h1 class="art-title">${esc(post.title)}</h1>
         <div class="art-meta">
-          <span>${esc(post.author || 'PuppyPlace')}</span>
+          <span>${esc(post.author || 'Oluwafemi')}</span>
           <span>·</span>
           <span>${esc(date)}</span>
           <span>·</span>
@@ -5061,7 +5143,7 @@ a.art-cat{display:inline-block}
 ${heroHtml}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/index.html">Home</a> › <a href="/blog.html">Blog</a> › <a href="${blogCatPath(cat)}">${esc(cat.name)}</a></nav>
 <div class="art-wrap">
-  <div class="art-body">${injectAlsoRead(post.content || '')}</div>
+  <div class="art-body">${injectAlsoRead(fixPostLinks(demoteH1(post.content || '')))}</div>
   <div class="author-box">
     <div class="author-ico">🐾</div>
     <div><div class="author-name">Written by ${esc(post.author || 'Oluwafemi')}</div>
@@ -5072,7 +5154,7 @@ ${heroHtml}
   ${related.length ? `<div class="art-divider"></div><div class="related"><div class="rel-label">More from the Blog</div><div class="rel-grid">${relCards}</div></div>` : '<div style="padding-bottom:80px"></div>'}
 </div>
 <footer class="footer">
-  &copy; 2026 <a href="/index.html">PuppyPlace.ng</a> &mdash; Your trusted pet store in Nigeria<br/><a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/faq.html">FAQs</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
+  &copy; ${new Date().getFullYear()} <a href="/index.html">PuppyPlace.ng</a> &mdash; Your trusted pet store in Nigeria<br/><a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/faq.html">FAQs</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
   <div data-pp-socials class="pp-soc-center"></div>
 </footer>
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
@@ -5276,15 +5358,30 @@ async function verifyToken(token, env) {
   return safeEqual(expected, sig);
 }
 
+const ADMIN_LOGIN_MAX = 10;
+const ADMIN_LOGIN_WINDOW = 15 * 60;
+
 async function handleAdminLogin(request, env) {
   if (!env.ADMIN_PASSWORD || !env.ADMIN_TOKEN_SECRET) {
     return jsonResp({ error: 'Server not configured' }, 503);
   }
+  // Brute-force guard: ADMIN_LOGIN_MAX wrong passwords from one IP in
+  // ADMIN_LOGIN_WINDOW seconds lock that IP out until the window ends. Counted
+  // in the Cloudflare location's cache, so it is per location, not global; a
+  // Cloudflare rate-limiting rule on /api/admin-login is the stronger guard.
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const failKey = new Request(`https://puppyplace.ng/__admin-login-fails/${encodeURIComponent(ip)}`);
+  const cache = caches.default;
+  const prev = await cache.match(failKey).then(r => (r ? r.text() : '0')).catch(() => '0');
+  const fails = parseInt(prev, 10) || 0;
+  if (fails >= ADMIN_LOGIN_MAX) return jsonResp({ error: 'Too many attempts. Try again in 15 minutes.' }, 429);
   let body;
   try { body = await request.json(); } catch { return jsonResp({ error: 'Invalid request' }, 400); }
   if (!safeEqual(String(body.password ?? ''), env.ADMIN_PASSWORD)) {
+    await cache.put(failKey, new Response(String(fails + 1), { headers: { 'Cache-Control': `max-age=${ADMIN_LOGIN_WINDOW}` } })).catch(() => {});
     return jsonResp({ error: 'Incorrect password' }, 401);
   }
+  if (fails) await cache.delete(failKey).catch(() => {});
   const token = await makeToken(env);
   return jsonResp({ ok: true, token }, 200);
 }
@@ -5507,7 +5604,6 @@ function renderProductPage(p, related = []) {
 <meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <meta name="google-adsense-account" content="ca-pub-4218810555810518">
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4218810555810518" crossorigin="anonymous"></script>
 <title>${esc(name)} — PuppyPlace.ng</title>
 <meta name="description" content="${esc(metaDesc)}"/>
 <meta property="og:type" content="product"/>
@@ -5737,7 +5833,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 
     <div class="product-info">
       ${p.category ? `<div class="pi-cat">${esc(p.category)} ${p.pet_type ? `· ${esc(p.pet_type)}` : ''}</div>` : ''}
-      <div class="pi-name">${esc(name)}</div>
+      <h1 class="pi-name">${esc(name)}</h1>
       <div>
         <span class="pi-price">${esc(price)}</span>
         ${origPrice ? `<span class="pi-orig">${esc(origPrice)}</span>` : ''}
@@ -5909,7 +6005,7 @@ ${p.review_count > 0 ? `
     <a href="/terms.html">Terms</a>
     <a href="/privacy.html">Privacy</a>
   </div>
-  <div class="footer-copy">&copy; 2026 PuppyPlace.ng &#x2014; All rights reserved.</div>
+  <div class="footer-copy">&copy; ${new Date().getFullYear()} PuppyPlace.ng &#x2014; All rights reserved.</div>
   <div data-pp-socials class="pp-soc-center"></div>
 </footer>
 
@@ -6003,7 +6099,7 @@ function renderCartDrawer(){
       varHtml+='</div>';
     }
     var cThumb=item.img||'';
-    var cThumbHtml=cThumb?'<img src="'+escH(cThumb)+'" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display=\\'none\\'">':'<span style="font-size:28px">'+escH(item.e||'📦')+'</span>';
+    var cThumbHtml=cThumb?'<img alt="" src="'+escH(cThumb)+'" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display=\\'none\\'">':'<span style="font-size:28px">'+escH(item.e||'📦')+'</span>';
     return '<div style="display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid #e9ecef;position:relative;">'
       +'<div style="width:56px;height:56px;background:#f1f3f5;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;">'+cThumbHtml+'</div>'
       +'<div style="flex:1;min-width:0;">'
@@ -6061,7 +6157,7 @@ function renderWishDrawer(){
   emptyEl.style.display='none';footerEl.style.display='block';
   itemsEl.innerHTML=wishItems.map(function(item){
     var wThumb=item.img||'';
-    var wThumbHtml=wThumb?'<img src="'+escH(wThumb)+'" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display=\\'none\\'">':'<span style="font-size:30px">'+escH(item.e||'📦')+'</span>';
+    var wThumbHtml=wThumb?'<img alt="" src="'+escH(wThumb)+'" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display=\\'none\\'">':'<span style="font-size:30px">'+escH(item.e||'📦')+'</span>';
     return '<div style="display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #e9ecef;position:relative;">'
       +'<div style="width:64px;height:64px;background:#f1f3f5;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:30px;flex-shrink:0;">'+wThumbHtml+'</div>'
       +'<div style="flex:1;min-width:0;">'

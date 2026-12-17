@@ -1,0 +1,12 @@
+# Response headers for files served straight from the static assets (the
+# .html pages, images, scripts). Pages the Worker draws get the same headers
+# from withSecurityHeaders() in worker.js.
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self "https://checkout.paystack.com")
+
+/images/*
+  Cache-Control: public, max-age=604800
