@@ -1,5 +1,5 @@
 import BLOG_TEMPLATE from './templates/blog.html';
-// Blog posts, built from content/blog/ by scripts/build-blog.mjs (committed)
+// Blog posts, built from content/blog/ by scripts/build-blog.mjs at deploy time
 import BLOG_POSTS from './blog-posts.gen.js';
 import PETS_TEMPLATE from './templates/pets.html';
 import { renderPetCard, ageWeeks, MAIN_TYPES } from './pet-cards.js';

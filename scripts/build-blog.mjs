@@ -1,8 +1,7 @@
 // Builds blog-posts.gen.js from the post files in content/blog/.
-// Run it after adding or changing a post, and commit blog-posts.gen.js with
-// the post: node scripts/build-blog.mjs
-// The generated file is committed, so deploys need no build step; the GitHub
-// check in .github/workflows/blog.yml fails if it is out of date.
+// Runs before every deploy (wrangler.jsonc → build.command) and before
+// `wrangler dev`; run it by hand to check a post: node scripts/build-blog.mjs
+// The output is not committed (.gitignore).
 // Posts dated in the future are included but only go live (pages, lists,
 // sitemap) once their published_at has passed.
 import { writeFileSync } from 'node:fs';

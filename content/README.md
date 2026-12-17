@@ -7,10 +7,10 @@ letters, numbers and dashes only, and never rename a live post's file (that
 changes its address; if you must, add the old slug to `RETIRED_POSTS` in
 `worker.js` so the old link redirects).
 
-After adding or changing a post, run `node scripts/build-blog.mjs` and commit
-the updated `blog-posts.gen.js` with it. That file is bundled into the Worker,
-so reading the blog never touches Supabase. A GitHub check fails if it is out
-of date. Comments under posts still live in
+Cloudflare runs `node scripts/build-blog.mjs` on every deploy, which bundles
+the posts into the Worker, so committing a post file to main is all it takes
+(the n8n "Puppyplace Social Posting" workflow does exactly that). Reading the
+blog never touches Supabase. A GitHub check flags a malformed post. Comments under posts still live in
 Supabase (`blog_comments`).
 
 ## Writing a post
