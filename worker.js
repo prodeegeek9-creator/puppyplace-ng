@@ -4,10 +4,20 @@ import BLOG_POSTS from './blog-posts.gen.js';
 import PETS_TEMPLATE from './templates/pets.html';
 import { renderPetCard, ageWeeks, MAIN_TYPES } from './pet-cards.js';
 import { BREED_GUIDES, FACT_LABELS } from './breeds/index.js';
+import { syncPetrite } from './shop-petrite.js';
 
 export default {
   // Nightly (wrangler.jsonc → triggers): clear posted social videos out of storage.
   async scheduled(event, env, ctx) {
+    // Mondays 05:00 UTC (06:00 Lagos): shop prices and products from Petrite
+    // (shop-petrite.js), with the PuppyPlace markup.
+    if (event.cron === SHOP_SYNC_CRON) {
+      ctx.waitUntil(syncPetrite(cleanEnv(env)).then(
+        (r) => console.log(`shop sync: ${JSON.stringify(r)}`),
+        (err) => console.error('shop sync failed:', err?.message ?? err),
+      ));
+      return;
+    }
     // Hourly (wrangler.jsonc → triggers): in the day, sellers whose listing is a
     // week, two weeks… old are asked if it is still available; then new pet
     // photos are fingerprinted and double listings flagged. One after the other,
@@ -2454,6 +2464,7 @@ async function askStillAvailable(env, now = Date.now()) {
  * over the first runs. Table: supabase/photo_hashes.sql.
  */
 const PHOTO_CHECK_CRON = '41 * * * *';
+const SHOP_SYNC_CRON = '0 5 * * 1';
 const PHOTO_CHECK_BATCH = 25;
 const PHOTO_CHECK_BATCH_DAY = 15; // when the still-available check ran first
 // Fingerprints this close (of 64 bits) are the same photo. The same photo sent
