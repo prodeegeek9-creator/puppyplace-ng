@@ -1527,6 +1527,7 @@ function changeCartVariant(cid, groupLabel, newValue) {
 }
 
 function addCart(id, name, emoji, cat, price, variant = '', varGroups = [], cid = null) {
+  if (!(Number(price) > 0)) { window.open(askPriceUrl(name, variant), '_blank', 'noopener'); return; }
   const prod = prods.find(x => x.id === id);
   if (prod) { const g = (prod.varGroups||[]).length ? prod.varGroups : ((prod.vars||[]).length ? [{values:prod.vars}] : []); if (g.length && !varGroups.length) { showToast('Please select all options'); return; } }
   cid = cid || id;
@@ -1606,6 +1607,12 @@ function renderCartDrawer() {
   renderCartBtns();
 }
 
+// Products without a price yet show "Ask for price" and open WhatsApp.
+const askPriceUrl = (name, variant) => 'https://wa.me/2348156740438?text=' + encodeURIComponent(`Hi PuppyPlace! What's the price of ${name}${variant ? ` (${variant})` : ''}?`);
+const isPriced = p => Number(p.p) > 0 || (p.varGroups || []).some(g => (g.prices || []).some(v => Number(v) > 0));
+const cartBtnHtml = p => (p && !isPriced(p))
+  ? `<a class="pa-btn" href="${escHtml(askPriceUrl(p.n))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="text-decoration:none;">💬 Ask for price</a>`
+  : `<button class="pa-btn" onclick="event.stopPropagation();addCartFromCard(this.closest('[data-pid]'))">🛒 Add to Cart</button>`;
 function renderCartBtns() {
   document.querySelectorAll('.pa-cart-wrap[data-pid]').forEach(wrap => {
     const id = wrap.dataset.pid;
@@ -1614,7 +1621,7 @@ function renderCartBtns() {
     if (qty > 0) {
       wrap.innerHTML = `<div class="cart-qty-ctrl"><button onclick="event.stopPropagation();changeQtyCard('${id}',-1)">−</button><span>${qty}</span><button onclick="event.stopPropagation();changeQtyCard('${id}',1)">+</button></div><div class="cart-added-text">✓ Added</div>`;
     } else {
-      wrap.innerHTML = `<button class="pa-btn" onclick="event.stopPropagation();addCartFromCard(this.closest('[data-pid]'))">🛒 Add to Cart</button>`;
+      wrap.innerHTML = cartBtnHtml(prods.find(x => x.id === id));
     }
   });
 }
@@ -1750,7 +1757,7 @@ function renderProds(list) {
         <button class="pc-wish" onclick="event.stopPropagation();addWishFromCard(this,'${escHtml(p.id)}')">♡</button>
         ${p.img ? `<img src="${escHtml(ppSize(p.img, 600))}" alt="${escHtml(p.n)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0;">` : `<span>${escHtml(p.e)}</span>`}
         <div class="pc-actions">
-          <div class="pa-cart-wrap" data-pid="${escHtml(p.id)}"><button class="pa-btn" onclick="event.stopPropagation();addCartFromCard(this.closest('[data-pid]'))">🛒 Add to Cart</button></div>
+          <div class="pa-cart-wrap" data-pid="${escHtml(p.id)}">${cartBtnHtml(p)}</div>
           <span class="pa-icon" onclick="event.stopPropagation();window.location.href='${pUrl}'">👁</span>
         </div>
       </div>
@@ -1759,7 +1766,7 @@ function renderProds(list) {
         <div class="pc-name">${escHtml(p.n)}</div>
         ${p.rv>0?`<div class="pc-stars">${'★'.repeat(Math.min(5,Math.round(p.r)))}${'☆'.repeat(5-Math.min(5,Math.round(p.r)))}<span class="pc-rc">${escHtml(String(p.r))} (${escHtml(String(p.rv))})</span></div>`:'<div class="pc-stars"><span class="pc-rc">No reviews yet</span></div>'}
         <div class="pc-price-row">
-          <span class="pc-price">${fmt(p.p)}</span>
+          <span class="pc-price">${p.p ? fmt(p.p) : (isPriced(p) ? 'From ' + fmt(Math.min(...p.varGroups.flatMap(g => (g.prices||[]).map(Number).filter(v => v > 0)))) : 'Ask for price')}</span>
           ${p.o ? `<span class="pc-del">${fmt(p.o)}</span><span class="pc-disc">-${disc}%</span>` : ''}
         </div>
       </div>
@@ -1943,7 +1950,7 @@ function updateModalPrice(basePrice){
   const btns=document.querySelectorAll('#mVarGroups .pv-opt.selected');
   let price=basePrice;
   btns.forEach(b=>{const vp=parseFloat(b.dataset.vprice);if(!isNaN(vp)&&vp>0)price=vp;});
-  document.getElementById('mP').textContent=fmt(price);
+  document.getElementById('mP').textContent=price>0?fmt(price):'Ask for price';
   return price;
 }
 
@@ -1955,7 +1962,7 @@ function openModal(id) {
   openModal._pid = p.id;
 
   document.getElementById('mT').textContent = p.n || p.name;
-  document.getElementById('mP').textContent = fmt(p.p || p.price);
+  document.getElementById('mP').textContent = (p.p || p.price) ? fmt(p.p || p.price) : 'Ask for price';
   document.getElementById('mO').textContent = (p.o || p.orig) ? 'Was ' + fmt(p.o || p.orig) : '';
 
   // Image gallery

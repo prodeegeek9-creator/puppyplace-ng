@@ -832,6 +832,14 @@ let searchQ = '';
 let cartItems = JSON.parse(localStorage.getItem('pp_cart') || '[]');
 let wishItems = JSON.parse(localStorage.getItem('pp_wish') || '[]');
 const fmt = n => '₦' + n.toLocaleString('en-NG');
+// Products without a price yet (price 0) show "Ask for price" and open a
+// WhatsApp chat about that product instead of going into the cart.
+const WA_NUMBER = '2348156740438';
+const askPriceUrl = (name, variant) => 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(`Hi PuppyPlace! What's the price of ${name}${variant ? ` (${variant})` : ''}?`);
+const isPriced = p => Number(p.p) > 0 || (p.varGroups || []).some(g => (g.prices || []).some(v => Number(v) > 0));
+const cartBtnHtml = p => (p && !isPriced(p))
+  ? `<a class="pa-btn" href="${escHtml(askPriceUrl(p.n))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="text-decoration:none;">💬 Ask for price</a>`
+  : `<button class="pa-btn" onclick="event.stopPropagation();addCartFromCard(this.closest('[data-pid]'))">🛒 Add to Cart</button>`;
 function escHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 const lblMap={sale:'lbl-sale',new:'lbl-new',hot:'lbl-hot',best:'lbl-best',popular:'lbl-sale'};
 const lblText={sale:'Sale',new:'New',hot:'Hot',best:'Best Seller',popular:'Popular'};
@@ -938,7 +946,7 @@ function applyFilters() {
   if (minP) list = list.filter(p => p.p >= minP);
   if (maxP < Infinity) list = list.filter(p => p.p <= maxP);
 
-  if (sort === 'low')   list.sort((a,b) => a.p - b.p);
+  if (sort === 'low')   list.sort((a,b) => (a.p||1e12) - (b.p||1e12));
   else if (sort === 'high')  list.sort((a,b) => b.p - a.p);
   else if (sort === 'rated') list.sort((a,b) => b.r - a.r);
 
@@ -969,7 +977,7 @@ function loadMore() {
         <button class="pc-wish" onclick="event.stopPropagation();addWishFromCard(this,'${escHtml(p.id)}')">♡</button>
         ${p.img ? `<img src="${escHtml(ppSize(p.img, 600))}" alt="${escHtml(p.n)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0;">` : `<span>${escHtml(p.e)}</span>`}
         <div class="pc-actions">
-          <div class="pa-cart-wrap" data-pid="${escHtml(p.id)}"><button class="pa-btn" onclick="event.stopPropagation();addCartFromCard(this.closest('[data-pid]'))">🛒 Add to Cart</button></div>
+          <div class="pa-cart-wrap" data-pid="${escHtml(p.id)}">${cartBtnHtml(p)}</div>
           <span class="pa-icon" onclick="event.stopPropagation();window.location.href='${escHtml(pUrl)}'">👁</span>
         </div>
       </div>
@@ -978,7 +986,7 @@ function loadMore() {
         <div class="pc-name">${escHtml(p.n)}</div>
         ${p.rv>0?`<div class="pc-stars">${'★'.repeat(Math.min(5,Math.round(p.r)))}${'☆'.repeat(5-Math.min(5,Math.round(p.r)))}<span class="pc-rc">${escHtml(String(p.r))} (${escHtml(String(p.rv))})</span></div>`:'<div class="pc-stars"><span class="pc-rc">No reviews yet</span></div>'}
         <div class="pc-price-row">
-          <span class="pc-price">${fmt(p.p)}</span>
+          <span class="pc-price">${p.p ? fmt(p.p) : (isPriced(p) ? 'From ' + fmt(Math.min(...p.varGroups.flatMap(g => (g.prices||[]).map(Number).filter(v => v > 0)))) : 'Ask for price')}</span>
           ${p.o ? `<span class="pc-del">${fmt(p.o)}</span><span class="pc-disc">-${disc}%</span>` : ''}
         </div>
       </div>
@@ -1064,6 +1072,7 @@ function showToast(msg){const t=document.createElement('div');t.style.cssText='p
 function collectVariants(container,id){const groups=container.querySelectorAll('.pv-group');if(!groups.length)return{variantStr:'',cid:id,storedGroups:[]};const varParts=[],storedGroups=[];let missing=false;groups.forEach(grp=>{const label=grp.querySelector('.pv-label')?.textContent.trim()||'Option';const sel=grp.querySelector('.pv-opt.selected');if(!sel){grp.classList.add('pv-group-err');setTimeout(()=>grp.classList.remove('pv-group-err'),800);missing=true;}else{varParts.push(label+': '+sel.textContent.trim());storedGroups.push({label,values:[...grp.querySelectorAll('.pv-opt')].map(b=>b.textContent.trim()),selected:sel.textContent.trim()});}});if(missing)return null;const variantStr=varParts.join(', ');return{variantStr,cid:variantStr?id+'||'+variantStr:id,storedGroups};}
 function changeCartVariant(cid,groupLabel,newValue){const item=cartItems.find(i=>(i.cid||i.id)===cid);if(!item||!item.varGroups)return;const group=item.varGroups.find(g=>g.label===groupLabel);if(!group)return;group.selected=newValue;const newVariant=item.varGroups.map(g=>g.label+': '+g.selected).join(', ');const newCid=newVariant?item.id+'||'+newVariant:item.id;const existing=cartItems.find(i=>(i.cid||i.id)===newCid&&(i.cid||i.id)!==cid);if(existing){existing.qty+=item.qty;cartItems=cartItems.filter(i=>(i.cid||i.id)!==cid);}else{item.cid=newCid;item.variant=newVariant;}saveCart();updateBadges();renderCartDrawer();}
 function addCart(id,name,emoji,cat,price,variant='',varGroups=[],cid=null) {
+  if(!(Number(price)>0)){window.open(askPriceUrl(name,variant),'_blank','noopener');return;}
   const prod=allProds.find(x=>x.id===id);
   if(prod){const g=prod.varGroups.length?prod.varGroups:(prod.vars.length?[{values:prod.vars}]:[]);if(g.length&&!varGroups.length){showToast('Please select all options');return;}}
   cid=cid||id;
@@ -1144,7 +1153,7 @@ function renderCartBtns(){
     if(qty>0){
       wrap.innerHTML=`<div class="cart-qty-ctrl"><button onclick="event.stopPropagation();changeQtyCard('${id}',-1)">−</button><span>${qty}</span><button onclick="event.stopPropagation();changeQtyCard('${id}',1)">+</button></div><div class="cart-added-text">✓ Added</div>`;
     }else{
-      wrap.innerHTML=`<button class="pa-btn" onclick="event.stopPropagation();addCartFromCard(this.closest('[data-pid]'))">🛒 Add to Cart</button>`;
+      wrap.innerHTML=cartBtnHtml(allProds.find(x=>x.id===id));
     }
   });
 }
@@ -1160,6 +1169,7 @@ function addCartFromCard(wrap) {
   if (!p) return;
   const groups = p.varGroups.length ? p.varGroups : (p.vars.length ? [{values:p.vars}] : []);
   if (groups.length) { openModal(p.id); return; }
+  if (!p.p) { window.open(askPriceUrl(p.n), '_blank', 'noopener'); return; }
   addCart(p.id, p.n, p.e, p.cat, p.p);
 }
 function addCartFromWish(id) {
@@ -1186,7 +1196,8 @@ function updateModalPrice(basePrice){
   const btns=document.querySelectorAll('#mVarGroups .pv-opt.selected');
   let price=basePrice;
   btns.forEach(b=>{const vp=parseFloat(b.dataset.vprice);if(!isNaN(vp)&&vp>0)price=vp;});
-  document.getElementById('mP').textContent=fmt(price);
+  document.getElementById('mP').textContent=price>0?fmt(price):'Ask for price';
+  const cb=document.getElementById('modalCartBtn');if(cb)cb.textContent=price>0?'🛒 Add to Cart':'💬 Ask for price';
   return price;
 }
 
@@ -1195,7 +1206,8 @@ function openModal(id) {
   const p = allProds.find(x => x.id === id);
   if (!p) return;
   document.getElementById('mT').textContent = p.n;
-  document.getElementById('mP').textContent = fmt(p.p);
+  document.getElementById('mP').textContent = p.p ? fmt(p.p) : 'Ask for price';
+  document.getElementById('modalCartBtn').textContent = p.p ? '🛒 Add to Cart' : '💬 Ask for price';
   document.getElementById('mO').textContent = p.o ? 'Was ' + fmt(p.o) : '';
   _mImgs = p.images && p.images.length ? p.images : (p.img ? [p.img] : []);
   _mImgIdx = 0; _mEmoji = p.e;
@@ -1221,8 +1233,9 @@ function openModal(id) {
   }).join('');
   const _doAddCart = () => {
     const vc = collectVariants(document.getElementById('mVarGroups'), p.id);
-    if (!vc) { showToast('Please select all options'); return false; }
     const effectivePrice = updateModalPrice(p.p);
+    if (!(effectivePrice > 0)) { window.open(askPriceUrl(p.n, vc ? vc.variantStr : ''), '_blank', 'noopener'); return false; }
+    if (!vc) { showToast('Please select all options'); return false; }
     addCart(p.id, p.n, p.e, p.cat, effectivePrice, vc.variantStr, vc.storedGroups, vc.cid);
     return true;
   };
@@ -1237,7 +1250,7 @@ function openModal(id) {
 
   if (window.innerWidth <= 768) {
     document.getElementById('mobAtcBtn').onclick = () => { if (_doAddCart()) closeModal(); };
-    document.getElementById('mobWaBtn').href = 'https://wa.me/2348156740438?text=' + encodeURIComponent('Hi! I\'m interested in ' + p.n + ' (₦' + (p.p||0).toLocaleString('en-NG') + ')');
+    document.getElementById('mobWaBtn').href = 'https://wa.me/2348156740438?text=' + (p.p ? encodeURIComponent('Hi! I\'m interested in ' + p.n + ' (₦' + p.p.toLocaleString('en-NG') + ')') : encodeURIComponent(`Hi PuppyPlace! What's the price of ${p.n}?`));
     document.getElementById('mobAtcBar').classList.add('show');
   }
 }
