@@ -5491,7 +5491,8 @@ function renderProductPage(p, related = []) {
   const desc     = p.description || '';
   const slug     = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const mainImage = productImage(p);
-  const imgUrl   = mainImage ? escUrl(`https://puppyplace.ng/api/og-img?url=${encodeURIComponent(mainImage)}`) : '';
+  // Supabase photos go through the og-img proxy; supplier photos (Shopify CDN) are used as they are.
+  const imgUrl   = !mainImage ? '' : escUrl(/supabase\.co\/storage\//.test(mainImage) ? `https://puppyplace.ng/api/og-img?url=${encodeURIComponent(mainImage)}` : mainImage);
   const pageUrl  = `https://puppyplace.ng${productPath(p)}`;
   const metaDesc = plainText(desc, 160) || `${name} — available at PuppyPlace.ng`;
   // Sizes/flavours with their own price (var_groups[].prices), for the
@@ -5649,7 +5650,7 @@ a.nav-ico{text-decoration:none}
 .page{max-width:1100px;margin:0 auto;padding:40px 24px}
 .product-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
 .img-box{border-radius:var(--r);overflow:hidden;background:var(--light);aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:120px;position:relative}
-.img-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.img-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;font-size:14px;color:transparent}
 .product-info{}
 .pi-cat{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--orange);margin-bottom:8px}
 .pi-name{font-size:clamp(22px,3vw,34px);font-weight:900;color:var(--black);line-height:1.2;margin-bottom:14px}
@@ -5702,7 +5703,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 .rel-prod-card{display:block;background:var(--white);border-radius:var(--r);overflow:hidden;border:1px solid var(--border);transition:box-shadow .2s;flex:0 0 160px;scroll-snap-align:start}
 .rel-prod-card:hover{box-shadow:var(--shadow)}
 .rel-prod-img{aspect-ratio:1;background:var(--light);display:flex;align-items:center;justify-content:center;font-size:48px;overflow:hidden;position:relative}
-.rel-prod-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rel-prod-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;font-size:12px;color:transparent}
 .rel-prod-info{padding:10px}
 .rel-prod-cat{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--orange);margin-bottom:3px}
 .rel-prod-name{font-size:12px;font-weight:800;color:var(--black);margin-bottom:5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -5761,7 +5762,8 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 
   <div class="product-grid">
     <div class="img-box">
-      ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(name)}" loading="eager"/>` : `<span>${esc(p.emoji || '📦')}</span>`}
+      <span>${esc(p.emoji || '📦')}</span>
+      ${mainImage ? `<img src="${esc(mainImage)}" alt="${esc(name)}" loading="eager" onerror="this.remove()"/>` : ''}
     </div>
 
     <div class="product-info">
@@ -5811,7 +5813,8 @@ ${p.review_count > 0 ? `
         const rSlug  = r.slug || (r.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         return `<a href="/product/${esc(rSlug)}.html" class="rel-prod-card">
           <div class="rel-prod-img">
-            ${r.image_url ? `<img src="${esc(r.image_url)}" alt="${esc(r.name || '')}" loading="lazy"/>` : `<span>${esc(r.emoji || '📦')}</span>`}
+            <span>${esc(r.emoji || '📦')}</span>
+            ${productImage(r) ? `<img src="${esc(productImage(r))}" alt="${esc(r.name || '')}" loading="lazy" onerror="this.remove()"/>` : ''}
             ${rDisc > 0 ? `<span class="rel-prod-disc">-${rDisc}%</span>` : ''}
           </div>
           <div class="rel-prod-info">
@@ -5942,7 +5945,7 @@ ${p.review_count > 0 ? `
   <div data-pp-socials class="pp-soc-center"></div>
 </footer>
 
-<script>window.__pp_prod=${JSON.stringify({id:String(p.id||''),n:name,e:p.emoji||'📦',cat:p.category||'',p:Number(p.price)||0,img:p.image_url||null}).replace(/<\//g,'<\\/')};</script>
+<script>window.__pp_prod=${JSON.stringify({id:String(p.id||''),n:name,e:p.emoji||'📦',cat:p.category||'',p:Number(p.price)||0,img:mainImage||null}).replace(/<\//g,'<\\/')};</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
 <script src="https://js.paystack.co/v1/inline.js"></script>
 <script src="/config.js"></script>
