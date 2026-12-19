@@ -1,0 +1,52 @@
+# Weekly shop update from The Dog Food Shop (thedogfoodshop.com).
+# Every Monday at 06:00 Lagos time, scripts/tdfs-sync.mjs signs in to TDFS,
+# reads every product and its price, and updates Supabase shop_products:
+# price = TDFS price + 10.2% (at most ₦7,000 added), new products are added
+# with their photos and our own description, products TDFS dropped or can't
+# sell are hidden. New photos are committed to images/shop/ on main.
+# Run it by hand from the Actions tab ("Run workflow") after changing prices.
+#
+# Repository secrets it needs (Settings › Secrets and variables › Actions):
+#   TDFS_EMAIL, TDFS_PASSWORD   the shop's thedogfoodshop.com account
+#   SUPABASE_SERVICE_KEY        Supabase service_role key (writes shop_products)
+name: Shop sync
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only show what would change'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: shop-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Sync products and prices
+        env:
+          TDFS_EMAIL: ${{ secrets.TDFS_EMAIL }}
+          TDFS_PASSWORD: ${{ secrets.TDFS_PASSWORD }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          command -v convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
+          node scripts/tdfs-sync.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: Commit new product photos
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git add images/shop
+          if git diff --cached --quiet; then echo "no new photos"; exit 0; fi
+          git config user.name "PuppyPlace shop sync"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Shop: add photos for new TDFS products"
+          git pull --rebase -q origin main
+          git push
