@@ -5483,16 +5483,32 @@ function renderProductPage(p, related = []) {
   const imgUrl   = mainImage ? escUrl(`https://puppyplace.ng/api/og-img?url=${encodeURIComponent(mainImage)}`) : '';
   const pageUrl  = `https://puppyplace.ng${productPath(p)}`;
   const metaDesc = plainText(desc, 160) || `${name} — available at PuppyPlace.ng`;
+  // Sizes/flavours with their own price (var_groups[].prices), for the
+  // price range in search results.
+  const variantPrices = (Array.isArray(p.var_groups) ? p.var_groups : [])
+    .flatMap((g) => (Array.isArray(g.prices) ? g.prices : []))
+    .map(Number).filter((n) => n > 0);
+  // "Price in Nigeria" is how shoppers search for pet food here.
+  const pageTitle = p.price ? `${name} Price in Nigeria — PuppyPlace.ng` : `${name} — PuppyPlace.ng`;
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'Product',
     name,
     description: plainText(desc, 300),
-    image: mainImage,
-    sku: p.id,
+    image: productImages(p).length ? productImages(p) : mainImage,
+    sku: p.slug || p.id,
+    category: p.category || undefined,
     brand: { '@type': 'Brand', name: p.brand || 'PuppyPlace' },
-    offers: {
+    offers: variantPrices.length > 1 ? {
+      '@type': 'AggregateOffer',
+      priceCurrency: 'NGN',
+      lowPrice: String(Math.min(...variantPrices)),
+      highPrice: String(Math.max(...variantPrices)),
+      offerCount: variantPrices.length,
+      availability: 'https://schema.org/InStock',
+      url: pageUrl,
+    } : {
       '@type': 'Offer',
       priceCurrency: 'NGN',
       price: String(p.price || 0),
@@ -5508,7 +5524,7 @@ function renderProductPage(p, related = []) {
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <meta name="google-adsense-account" content="ca-pub-4218810555810518">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4218810555810518" crossorigin="anonymous"></script>
-<title>${esc(name)} — PuppyPlace.ng</title>
+<title>${esc(pageTitle)}</title>
 <meta name="description" content="${esc(metaDesc)}"/>
 <meta property="og:type" content="product"/>
 <meta property="og:site_name" content="PuppyPlace"/>
@@ -5635,6 +5651,8 @@ a.nav-ico{text-decoration:none}
 .pi-desc strong,pi-desc b{font-weight:800;color:var(--black)}
 .pi-desc ul{padding-left:20px;margin:8px 0}
 .pi-desc li{margin-bottom:5px}
+.pi-desc h2{font-size:17px;font-weight:900;color:var(--black);margin:22px 0 8px;line-height:1.3}
+.pi-desc p{margin:0 0 12px}
 .pi-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}
 .pi-meta-item{background:var(--light);border-radius:var(--r);padding:12px 16px}
 .pi-meta-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--gray);margin-bottom:4px}
