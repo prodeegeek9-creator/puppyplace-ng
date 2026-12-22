@@ -30,9 +30,9 @@
   // (worker.js → DOUBLE LISTINGS).
   // The hourly one also asks sellers, in the day, if a listing that is a week,
   // two weeks… old is still available (worker.js → STILL AVAILABLE).
-  // Mondays at 05:00 UTC (06:00 in Lagos): shop products and prices from
-  // Petrite (shop-petrite.js).
+  // The hourly one also runs the Monday shop sync from Petrite at 05:41 UTC
+  // (shop-petrite.js). No extra cron: a third trigger made deploys fail.
   "triggers": {
-    "crons": ["17 3 * * *", "41 * * * *", "0 5 * * 1"]
+    "crons": ["17 3 * * *", "41 * * * *"]
   }
 }
