@@ -679,7 +679,7 @@ function cleanText(v, max) {
 }
 
 // Fetch a seller photo (https URL or data: URI) and copy it into Supabase storage,
-// since WhatsApp media links expire
+// since WhatsApp media links expire. Returns { url, size } of the stored copy.
 async function storeSellerPhoto(src, path, env) {
   let bytes, type;
   const dataUri = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(src));
@@ -724,7 +724,7 @@ async function storeSellerPhoto(src, path, env) {
     err.ours = true;
     throw err;
   }
-  return `${env.SUPABASE_URL}/storage/v1/object/public/hero-images/${file}`;
+  return { url: `${env.SUPABASE_URL}/storage/v1/object/public/hero-images/${file}`, size: bytes.byteLength };
 }
 
 async function handleSellerListing(request, env, ctx) {
@@ -807,10 +807,10 @@ async function handleSellerListing(request, env, ctx) {
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}-${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}`;
   const slug = `${breed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pet'}-${stamp}-${crypto.randomUUID().slice(0, 4)}`;
 
-  const imageUrls = [];
+  const stored = [];
   for (let i = 0; i < photos.length; i++) {
     try {
-      imageUrls.push(await storeSellerPhoto(photos[i], `seller-pets/${slug}-${i + 1}`, env));
+      stored.push(await storeSellerPhoto(photos[i], `seller-pets/${slug}-${i + 1}`, env));
     } catch (e) {
       if (e.ours) {
         console.error('seller photo not stored:', e.message);
@@ -821,13 +821,13 @@ async function handleSellerListing(request, env, ctx) {
   }
   for (let i = 0; i < parentPhotos.length; i++) {
     try {
-      imageUrls.push(await storeSellerPhoto(parentPhotos[i], `seller-pets/${slug}-parent-${i + 1}`, env));
+      stored.push(await storeSellerPhoto(parentPhotos[i], `seller-pets/${slug}-parent-${i + 1}`, env));
     } catch (e) {
       // A parent photo that can't be saved is left out; the listing still goes.
       console.error('parent photo not stored:', e.message);
     }
   }
-  shrinkLater(ctx, env, imageUrls);
+  const imageUrls = stored.map((p) => p.url);
 
   const row = {
     slug,
@@ -853,11 +853,18 @@ async function handleSellerListing(request, env, ctx) {
   // site reads openly (whatsapp above is the number buyers are given).
   const ownerPhone = phoneDigits(b.owner_phone);
 
-  const ins = await fetch(`${base}/rest/v1/pets`, {
-    method: 'POST',
-    headers: { ...h, 'Prefer': 'return=representation' },
-    body: JSON.stringify(row),
-  });
+  let ins;
+  try {
+    ins = await fetch(`${base}/rest/v1/pets`, {
+      method: 'POST',
+      headers: { ...h, 'Prefer': 'return=representation' },
+      body: JSON.stringify(row),
+    });
+  } catch (e) {
+    // Answered in JSON, so Vendwyze can tell the owner why instead of a bare "HTTP 500".
+    console.error('seller listing insert not sent:', e?.message ?? e);
+    return jsonResp({ error: 'Could not save listing', details: [String(e?.message ?? 'no answer from the database').slice(0, 300)] }, 500);
+  }
   if (!ins.ok) {
     // PostgREST answers in JSON with the useful part (message, hint) after a
     // long "details" row dump, so a plain slice can cut the reason off.
@@ -916,6 +923,16 @@ async function handleSellerListing(request, env, ctx) {
       manageUrl = await makeLoginLink(env, ownerPhone);
     } catch (err) { console.warn('seller account not made:', err?.message ?? err); }
   }
+
+  // Last, and only the big ones: Cloudflare caps the calls one request may make,
+  // background ones included. Shrinking used to start before the listing was
+  // saved, and with 8 photos could leave no call to save it with.
+  const big = stored.filter((p) => p.size >= SHRINK_MIN_BYTES);
+  // One at a time, so the calls left finish some photos instead of starting
+  // them all; Admin → Settings → "Shrink stored photos" does any left over.
+  ctx.waitUntil((async () => {
+    for (const p of big) await shrinkStoredPhoto(env, p.url);
+  })().catch((err) => console.error('shrink stopped:', err?.message ?? err)));
 
   return jsonResp({ ok: true, status: 'pending', id: saved.id, slug, url: `https://puppyplace.ng/pets/${slug}`, breed_guide: breedGuide, ...(manageUrl ? { manage_url: manageUrl } : {}) }, 201);
 }
@@ -2303,12 +2320,30 @@ const WATERMARK_SUFFIX = '-wm';
 const isWatermarked = (file) => /-wm\.[a-z]+$/i.test(file);
 const markedName = (base, marked, ext) => `${base}${marked ? WATERMARK_SUFFIX : ''}.${ext}`;
 
+// A JPEG's width from its own header; null when it is not a plain JPEG, or has
+// Exif data (which may say to turn it on its side), for Images to measure.
+function jpegWidth(b) {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < b.length && b[i] === 0xff) {
+    const marker = b[i + 1];
+    if (marker === 0xe1) return null;
+    // Start of frame: length (2), precision (1), height (2), width (2).
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return (b[i + 7] << 8) | b[i + 8] || null;
+    const length = (b[i + 2] << 8) | b[i + 3];
+    if (length < 2) return null;
+    i += 2 + length;
+  }
+  return null;
+}
+
 async function watermarkPhoto(env, bytes, type) {
   if (!env.IMAGES || !WATERMARK_TYPES.has(type)) return { bytes, marked: false };
   try {
     const logo = await watermarkLogoBytes(env);
-    const info = await env.IMAGES.info(bytesStream(bytes));
-    const width = Math.max(120, Math.round((info.width || 1000) * WATERMARK_SIZE));
+    // Read here when it can be: each Images call counts towards the request's limit.
+    const photoWidth = jpegWidth(bytes) ?? (await env.IMAGES.info(bytesStream(bytes))).width;
+    const width = Math.max(120, Math.round((photoWidth || 1000) * WATERMARK_SIZE));
     const out = await env.IMAGES.input(bytesStream(bytes))
       .draw(env.IMAGES.input(bytesStream(logo)).transform({ width }), { opacity: WATERMARK_OPACITY })
       .output({ format: type, quality: 88 });
