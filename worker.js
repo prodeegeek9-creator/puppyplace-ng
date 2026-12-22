@@ -9,9 +9,12 @@ import { syncPetrite } from './shop-petrite.js';
 export default {
   // Nightly (wrangler.jsonc → triggers): clear posted social videos out of storage.
   async scheduled(event, env, ctx) {
-    // Mondays 05:00 UTC (06:00 Lagos): shop prices and products from Petrite
-    // (shop-petrite.js), with the PuppyPlace markup.
-    if (event.cron === SHOP_SYNC_CRON) {
+    // Mondays, in the 05:41 UTC (06:41 Lagos) run of the hourly trigger: shop
+    // prices and products from Petrite (shop-petrite.js), with the PuppyPlace
+    // markup. It takes that hour's run instead of the photo check. (Its own
+    // cron trigger made production deploys fail: the account's cron limit.)
+    const now = new Date(event.scheduledTime || Date.now());
+    if (event.cron === PHOTO_CHECK_CRON && now.getUTCDay() === 1 && now.getUTCHours() === 5) {
       ctx.waitUntil(syncPetrite(cleanEnv(env)).then(
         (r) => console.log(`shop sync: ${JSON.stringify(r)}`),
         (err) => console.error('shop sync failed:', err?.message ?? err),
@@ -2464,7 +2467,6 @@ async function askStillAvailable(env, now = Date.now()) {
  * over the first runs. Table: supabase/photo_hashes.sql.
  */
 const PHOTO_CHECK_CRON = '41 * * * *';
-const SHOP_SYNC_CRON = '0 5 * * 1';
 const PHOTO_CHECK_BATCH = 25;
 const PHOTO_CHECK_BATCH_DAY = 15; // when the still-available check ran first
 // Fingerprints this close (of 64 bits) are the same photo. The same photo sent
