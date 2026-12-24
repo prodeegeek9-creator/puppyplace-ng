@@ -77,9 +77,18 @@ You need:
 - **Apple App Store**: an Apple Developer Program membership ($99 a year). EAS
   creates the certificates; `eas submit` uploads to App Store Connect / TestFlight.
 - For both stores: a privacy policy link (`https://puppyplace.ng/privacy.html`),
-  screenshots and a short description. Apple also requires a way for users to
-  delete their account. The site has no delete route yet, so add one (or a
-  documented request process) before submitting to the App Store.
+  screenshots and a short description.
+
+Still to do before submitting:
+
+- **Deleting an account**: both stores want it inside the app, and Google also
+  wants a web page for it. The person's posts and photos have to go too. The site
+  has no delete route yet.
+- **Terms and Privacy**: the pages don't mention the community yet.
+- **Blocking in Messages**: a chat can be reported, but the person can't be
+  blocked as in the community. Apple asks for both where people write to each
+  other.
+- **Icons**: see below.
 
 App ids: `ng.puppyplace.pets` (Android package and iOS bundle id). Change them
 in `app.json` before the first store build if you want different ones. They
