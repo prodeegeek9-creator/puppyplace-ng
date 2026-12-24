@@ -51,7 +51,8 @@ export function FilterSheet({ open, onClose, value, locations, onApply, onReset 
       <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, { opacity: x.interpolate({ inputRange: [-width, 0], outputRange: [0, 1], extrapolate: 'clamp' }) }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close filters" />
       </Animated.View>
-      <Animated.View style={[s.sidebar, { width, paddingTop: insets.top + 20, transform: [{ translateX: x }] }]}>
+      {/* Below the clock, which can be white text: on the white panel it would vanish. */}
+      <Animated.View style={[s.sidebar, { width, top: insets.top, transform: [{ translateX: x }] }]}>
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 22 }} showsVerticalScrollIndicator={false}>
           <View style={s.head}>
             <View style={s.title}>
@@ -145,7 +146,7 @@ export function FilterSheet({ open, onClose, value, locations, onApply, onReset 
 
 const s = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0,0,0,0.45)' },
-  sidebar: { position: 'absolute', top: 0, left: 0, bottom: 0, backgroundColor: C.white, paddingHorizontal: 18, ...shadow },
+  sidebar: { position: 'absolute', left: 0, bottom: 0, backgroundColor: C.white, paddingTop: 20, paddingHorizontal: 18, ...shadow },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
   title: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   titleText: { fontSize: 14, fontFamily: F[700], color: C.text },
