@@ -117,6 +117,10 @@ export default {
     if (url.pathname === '/api/blog-comments' && request.method === 'POST') return handleBlogCommentPost(request, url, env, ctx);
     if (url.pathname === '/api/admin/comments' && request.method === 'POST') return handleAdminComments(request, env);
 
+    // The Community tab of the PuppyPlace Pets app
+    if (url.pathname.startsWith('/api/community/')) return handleCommunity(request, url, env, ctx);
+    if (url.pathname === '/api/admin/community' && request.method === 'POST') return handleAdminCommunity(request, env);
+
     // Pet listings sent in by sellers through Vendwyze; saved hidden until approved in admin
     if (url.pathname === '/api/seller-listings' && request.method === 'POST') {
       return handleSellerListing(request, env, ctx);
@@ -680,6 +684,15 @@ function cleanText(v, max) {
   return s ? s.slice(0, max) : null;
 }
 
+// base64 → bytes, in a plain loop: the shorter Uint8Array.from(atob(text), fn)
+// takes 20 times the CPU, which counts with several photos in one request.
+function fromBase64(text) {
+  const bin = atob(text);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
 // Fetch a seller photo (https URL or data: URI) and copy it into Supabase storage,
 // since WhatsApp media links expire. Returns { url, size } of the stored copy.
 async function storeSellerPhoto(src, path, env) {
@@ -687,7 +700,7 @@ async function storeSellerPhoto(src, path, env) {
   const dataUri = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(src));
   if (dataUri) {
     type = dataUri[1].toLowerCase();
-    bytes = Uint8Array.from(atob(dataUri[2].replace(/\s/g, '')), c => c.charCodeAt(0));
+    bytes = fromBase64(dataUri[2].replace(/\s/g, ''));
   } else {
     let u;
     try { u = new URL(String(src)); } catch { throw new Error('not a valid URL'); }
@@ -1175,15 +1188,20 @@ async function deleteSellerPhotos(env, pets) {
   const photos = [...new Set(pets.flatMap((p) => [p.image_url, ...(Array.isArray(p.image_urls) ? p.image_urls : [])]))]
     .filter((u) => typeof u === 'string' && u.startsWith(`${prefix}seller-pets/`))
     .map((u) => decodeURIComponent(u.slice(prefix.length).split('?')[0]));
+  await deleteStoredFiles(env, photos);
+  return photos.length;
+}
+
+// Deletes files from hero-images by their paths in it.
+async function deleteStoredFiles(env, files) {
   const key = env.SUPABASE_SERVICE_KEY;
-  for (let i = 0; i < photos.length; i += 100) {
+  for (let i = 0; i < files.length; i += 100) {
     await fetch(`${env.SUPABASE_URL}/storage/v1/object/hero-images`, {
       method: 'DELETE',
       headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prefixes: photos.slice(i, i + 100) }),
+      body: JSON.stringify({ prefixes: files.slice(i, i + 100) }),
     }).catch(() => {});
   }
-  return photos.length;
 }
 
 async function upsertAccount(env, phone, { name, seller, login = true } = {}) {
@@ -2222,6 +2240,515 @@ async function handleAdminComments(request, env) {
   }
   const phone = new Map(people.map((a) => [a.id, a.phone]));
   return jsonResp({ ok: true, comments: r.body.map((c) => ({ ...c, phone: c.account_id ? phone.get(c.account_id) || null : null })) }, 200);
+}
+
+/* ── COMMUNITY ──────────────────────────────────────────────────────────────
+ * The Community tab of the PuppyPlace Pets app (apps/pets): threads by topic,
+ * with photos, comments and likes. Reading is open. Writing needs the same
+ * WhatsApp sign-in as buyers and one yes to the community rules, and only the
+ * first name is ever shown: no number or account id is sent out, except to the
+ * admin. A post or comment shows at once unless communityHoldReason (or a first
+ * photo) holds it for Admin → Community. When COMMUNITY_REPORTS people report
+ * one, it comes down until the admin has looked. Somebody blocked and whoever
+ * blocked them no longer see each other. Tables: supabase/community.sql (counts
+ * and Activity are kept by its triggers). docs/community.md has the routes.
+ */
+const COMMUNITY_TOPICS = [
+  { slug: 'care', name: 'Pet care', emoji: '🩺' },
+  { slug: 'breeds', name: 'Breeds', emoji: '🐕' },
+  { slug: 'lost', name: 'Lost & found', emoji: '🔎' },
+  { slug: 'show', name: 'Show off', emoji: '📸' },
+];
+const COMMUNITY_PAGE = 20;
+const COMMUNITY_CACHE_SECONDS = 30; // for people not signed in
+const COMMUNITY_POST_MAX = 3000;
+const COMMUNITY_COMMENT_MAX = 1000;
+const COMMUNITY_PHOTOS = 4;
+const COMMUNITY_PHOTO_BYTES = 1.5 * 1024 * 1024; // the app sends about 0.3 MB
+const COMMUNITY_REPORTS = 3;
+const COMMUNITY_WAITING = 3; // how many of one person's can wait for approval
+const COMMUNITY_LIMITS = { post: { hour: 5, day: 10 }, comment: { hour: 30, day: 100 }, report: { day: 20 } };
+const COMMUNITY_NOT_READY = 'The community is not open yet. Check back soon.';
+
+// Strong abuse, sexual words and threats. Everyday pet words (bitch, cock…) are left out.
+const ABUSE_IN_TEXT = /\b(f+u+c+k\w*|fck\w*|motherf\w*|cunts?|whores?|sluts?|nigg(?:a|er)s?|faggots?|dickheads?|assholes?|ashawo|ashewo|olosho|porn\w*|nudes|sex (?:video|chat|call)s?|rap(?:e|ed|ist)|kill yourself|(?:will|gonna|i'll) kill you)\b/i;
+// Somebody selling: that belongs in the app's Sell tab, where a listing is checked first.
+const ADVERT_IN_TEXT = /\b((?:available|now|up|puppies|pups|kittens|dogs|cats|birds|rabbits|fish) for sale|(?:i am|i'm|am|im|we are|we're) selling|selling (?:my|our|off)|(?:dm|inbox|chat|text|call|message)(?: me| us)? (?:for|to) (?:the |more |your )?(?:prices?|details|orders?|enquir\w+|inquir\w+|buy)|order now|buy now|place your orders?|we deliver|nationwide delivery)\b/i;
+
+// Why a post or comment waits for the admin instead of showing at once, or null.
+function communityHoldReason(body) {
+  if (ABUSE_IN_TEXT.test(body)) return 'it may have rude or abusive words';
+  if (ADVERT_IN_TEXT.test(body)) return 'it looks like an advert';
+  return commentHoldReason(body);
+}
+
+const isUuid = (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(v ?? ''));
+const quoteText = (s, max = 120) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+// What somebody typed: no control or invisible characters, at most one empty line in a row.
+function communityText(v, max) {
+  return String(v ?? '')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')
+    .replace(/\n{3,}/g, '\n\n').trim().slice(0, max)
+    .replace(/[\ud800-\udbff]$/, ''); // half an emoji, cut at the limit
+}
+
+// The first name shown on a post. Nobody but the team can go by its name.
+function communityName(account) {
+  const n = commentName(account);
+  return n === 'A reader' || /^(puppy|admin|support|moderator|official)/i.test(n) || ABUSE_IN_TEXT.test(n) ? 'A member' : n;
+}
+
+// `tint` colours the round letter next to a name, so two people called Ada look different.
+const communityWho = (r) => ({ name: r.author_name, team: r.is_team === true, tint: r.account_id ? parseInt(r.account_id.slice(0, 2), 16) % 6 : null });
+const communityPost = (p, me) => ({
+  id: p.id, ...communityWho(p), topic: p.topic, body: p.body,
+  photos: (Array.isArray(p.photos) ? p.photos : []).map((f) => `${SITE}/img/${f}`),
+  likes: p.likes, comments: p.comments, liked: Boolean(p.liked?.length),
+  mine: Boolean(me) && p.account_id === me, status: p.status, at: p.shown_at || p.created_at,
+});
+const communityComment = (c, me, post) => ({
+  id: c.id, ...communityWho(c), parent_id: c.parent_id, body: c.body,
+  mine: Boolean(me) && c.account_id === me, op: Boolean(c.account_id) && c.account_id === post.account_id, status: c.status, at: c.created_at,
+});
+const COMMUNITY_POST_FIELDS = 'id,account_id,author_name,is_team,topic,body,photos,status,likes,comments,shown_at,created_at';
+const COMMUNITY_COMMENT_FIELDS = 'id,parent_id,account_id,author_name,is_team,body,status,created_at';
+const likedBy = (me) => (me ? `,liked:community_likes(account_id)&liked.account_id=eq.${me}` : '');
+
+// Until supabase/community.sql has been run, PostgREST answers 404: no such table.
+const communityError = (r) => (r.status === 404 ? userJson({ error: COMMUNITY_NOT_READY }, 503) : userJson({ error: 'Something went wrong. Try again.' }, 502));
+
+// The accounts I blocked and the ones that blocked me.
+async function communityBlocked(env, me) {
+  const r = await sbJson(env, `community_blocks?or=(account_id.eq.${me},blocked_id.eq.${me})&select=account_id,blocked_id`);
+  return r.ok ? r.body.map((b) => (b.account_id === me ? b.blocked_id : b.account_id)) : [];
+}
+
+async function handleCommunity(request, url, env, ctx) {
+  switch (`${request.method} ${url.pathname.slice('/api/community/'.length)}`) {
+    case 'GET posts': return handleCommunityPosts(request, url, env);
+    case 'GET post': return handleCommunityPost(request, url, env);
+    case 'GET activity': return handleCommunityActivity(request, env, ctx);
+    case 'GET unread': return handleCommunityUnread(request, env);
+    case 'GET blocks': return handleCommunityBlocks(request, env);
+    case 'POST post': return handleCommunityNewPost(request, url, env, ctx);
+    case 'POST comment': return handleCommunityNewComment(request, url, env, ctx);
+    case 'POST like': return handleCommunityLike(request, url, env);
+    case 'POST report': return handleCommunityReport(request, url, env, ctx);
+    case 'POST block': return handleCommunityBlock(request, url, env);
+    case 'POST unblock': return handleCommunityUnblock(request, url, env);
+    case 'POST delete': return handleCommunityDelete(request, url, env);
+    default: return userJson({ error: 'Not found' }, 404);
+  }
+}
+
+// GET /api/community/posts?topic=&before=&mine=1 → { ok, ready, topics, posts, next }
+// Newest first, COMMUNITY_PAGE at a time; `next` goes in ?before= for the page after.
+async function handleCommunityPosts(request, url, env) {
+  const none = { ok: true, ready: false, topics: COMMUNITY_TOPICS, posts: [], next: null };
+  if (!accountsReady(env)) return userJson(none);
+  const me = await readSession(request, env);
+  const q = url.searchParams;
+  const mine = q.get('mine') === '1';
+  if (mine && !me) return userJson({ error: 'Sign in to see your posts', login: true }, 401);
+  const topic = COMMUNITY_TOPICS.find((t) => t.slug === q.get('topic'));
+  const before = /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(q.get('before') || '') ? q.get('before') : null;
+  // Mine also has the ones still waiting, or taken down.
+  const by = mine ? 'created_at' : 'shown_at';
+  const where = [mine ? `account_id=eq.${me}` : 'status=eq.published'];
+  if (topic) where.push(`topic=eq.${topic.slug}`);
+  if (before) where.push(`${by}=lt.${encodeURIComponent(before)}`);
+  if (me && !mine) {
+    const blocked = await communityBlocked(env, me);
+    if (blocked.length) where.push(`or=(account_id.is.null,account_id.not.in.(${blocked.join(',')}))`);
+  }
+  const r = await sbJson(env, `community_posts?${where.join('&')}&select=${COMMUNITY_POST_FIELDS}${likedBy(me)}&order=${by}.desc&limit=${COMMUNITY_PAGE + 1}`, me ? {} : { edgeCache: COMMUNITY_CACHE_SECONDS });
+  if (r.status === 404) return userJson(none);
+  if (!r.ok) return communityError(r);
+  const page = r.body.slice(0, COMMUNITY_PAGE);
+  return userJson({ ok: true, ready: true, topics: COMMUNITY_TOPICS, posts: page.map((p) => communityPost(p, me)), next: r.body.length > COMMUNITY_PAGE ? page[page.length - 1][by] : null });
+}
+
+// GET /api/community/post?id=… → { ok, topics, post, comments }, comments oldest first.
+async function handleCommunityPost(request, url, env) {
+  if (!accountsReady(env)) return userJson({ error: COMMUNITY_NOT_READY }, 503);
+  const id = url.searchParams.get('id');
+  const gone = () => userJson({ error: 'This post is no longer here.' }, 404);
+  if (!isUuid(id)) return gone();
+  const me = await readSession(request, env);
+  const read = me ? {} : { edgeCache: COMMUNITY_CACHE_SECONDS };
+  const [p, c, blocked] = await Promise.all([
+    sbJson(env, `community_posts?id=eq.${id}&select=${COMMUNITY_POST_FIELDS}${likedBy(me)}&limit=1`, read),
+    // My own comments show to me while they wait.
+    sbJson(env, `community_comments?post_id=eq.${id}&${me ? `or=(status.eq.published,account_id.eq.${me})` : 'status=eq.published'}&select=${COMMUNITY_COMMENT_FIELDS}&order=created_at.asc&limit=500`, read),
+    me ? communityBlocked(env, me) : [],
+  ]);
+  if (!p.ok) return communityError(p);
+  if (!c.ok) return communityError(c);
+  const post = p.body[0];
+  if (!post || (post.account_id !== me && (post.status !== 'published' || blocked.includes(post.account_id)))) return gone();
+  // Answers to a comment that isn't shown are not shown either.
+  const shown = new Set();
+  const comments = c.body.filter((x) => {
+    const ok = !blocked.includes(x.account_id) && (!x.parent_id || shown.has(x.parent_id));
+    if (ok) shown.add(x.id);
+    return ok;
+  });
+  return userJson({ ok: true, topics: COMMUNITY_TOPICS, post: communityPost(post, me), comments: comments.map((x) => communityComment(x, me, post)) });
+}
+
+// Every change comes through here: { me: the account's id, b: the request } or { stop: an answer }.
+async function communityRequest(request, url, env) {
+  if (!accountsReady(env)) return { stop: userJson({ error: COMMUNITY_NOT_READY }, 503) };
+  if (!sameOrigin(request, url)) return { stop: userJson({ error: 'Forbidden' }, 403) };
+  const me = await readSession(request, env);
+  if (!me) return { stop: userJson({ error: 'Sign in first', login: true }, 401) };
+  // Four photos at the most COMMUNITY_PHOTO_BYTES, as text.
+  if (Number(request.headers.get('Content-Length')) > 9e6) return { stop: userJson({ error: 'Those photos are too large.' }, 413) };
+  const b = await request.json().catch(() => null);
+  if (!b || typeof b !== 'object') return { stop: userJson({ error: 'Invalid request' }, 400) };
+  return { me, b };
+}
+
+// Before somebody posts or comments: their account, if they may. The first time,
+// the app shows the rules and sends the post again with agreed: true (and the
+// first name, from someone who never gave one).
+async function communityWriter(request, url, env) {
+  const { me, b, stop } = await communityRequest(request, url, env);
+  if (stop) return { stop };
+  const r = await sbJson(env, `pp_accounts?id=eq.${me}&select=id,phone,name,member:community_members(banned_at)&limit=1`);
+  if (!r.ok) return { stop: r.status === 400 ? userJson({ error: COMMUNITY_NOT_READY }, 503) : communityError(r) };
+  const account = r.body[0];
+  if (!account) return { stop: userJson({ error: 'Sign in first', login: true }, 401) };
+  if (account.member?.banned_at) return { stop: userJson({ error: 'You can no longer post in the community.', banned: true }, 403) };
+  if (!account.member) {
+    if (b.agreed !== true) return { stop: userJson({ error: 'Agree to the community rules first.', rules: true }, 403) };
+    const joined = await sbJson(env, 'community_members?on_conflict=account_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ account_id: me }) });
+    if (!joined.ok) return { stop: communityError(joined) };
+  }
+  const name = account.name ? null : cleanText(b.name, 60);
+  if (name) {
+    account.name = name;
+    await sbJson(env, `pp_accounts?id=eq.${me}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name }) });
+  }
+  return { account, b };
+}
+
+// Too much in a short time? `recent` is what they wrote in the last day or more. Returns what to tell them, or null.
+function communityLimit(kind, recent, now = Date.now()) {
+  const within = (ms) => recent.filter((x) => Date.parse(x.created_at) > now - ms).length;
+  const max = COMMUNITY_LIMITS[kind];
+  if (recent.filter((x) => x.status === 'held').length >= COMMUNITY_WAITING) return `You have ${COMMUNITY_WAITING} ${kind}s waiting for approval. We'll look at them soon.`;
+  if (within(3600e3) >= max.hour) return 'You have posted a lot in the last hour. Try again later.';
+  if (within(864e5) >= max.day) return `You have reached the most ${kind}s for today. Try again tomorrow.`;
+  return null;
+}
+
+// "data:image/jpeg;base64,…" → { bytes, type }. The first bytes must match the type.
+function decodeDataPhoto(src) {
+  const s = String(src ?? '');
+  const comma = s.indexOf(',');
+  const type = /^data:(image\/[a-z]+);base64$/i.exec(s.slice(0, Math.max(comma, 0)))?.[1].toLowerCase();
+  const bad = () => new Error('Send JPEG, PNG or WebP photos.');
+  if (!type) throw bad();
+  let bytes;
+  try { bytes = fromBase64(s.slice(comma + 1)); } catch { throw bad(); }
+  const reads = (at, text) => [...text].every((c, i) => bytes[at + i] === c.charCodeAt(0));
+  const is = { 'image/jpeg': reads(0, '\xff\xd8\xff'), 'image/png': reads(0, '\x89PNG'), 'image/webp': reads(0, 'RIFF') && reads(8, 'WEBP') };
+  if (!is[type]) throw bad();
+  return { bytes, type };
+}
+
+// The photos of a new post, checked. Throws what to tell the person.
+function communityPhotos(list) {
+  const photos = (Array.isArray(list) ? list : []).filter(Boolean);
+  if (photos.length > COMMUNITY_PHOTOS) throw new Error(`Add up to ${COMMUNITY_PHOTOS} photos.`);
+  return photos.map((src) => {
+    const p = decodeDataPhoto(src);
+    if (p.bytes.byteLength > COMMUNITY_PHOTO_BYTES) throw new Error('One of those photos is too large.');
+    return p;
+  });
+}
+
+// Saves them as community/<post id>-1.jpg… and returns those paths, or null (and leaves none behind).
+async function storeCommunityPhotos(env, postId, photos) {
+  const key = env.SUPABASE_SERVICE_KEY;
+  const files = photos.map((p, i) => `community/${postId}-${i + 1}.${PHOTO_TYPES[p.type]}`);
+  const saved = await Promise.all(photos.map((p, i) => fetch(`${env.SUPABASE_URL}/storage/v1/object/${IMG_BUCKET}/${files[i]}`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': p.type },
+    body: p.bytes,
+  }).then((res) => res.ok, () => false)));
+  if (saved.every(Boolean)) return files;
+  await deleteStoredFiles(env, files);
+  return null;
+}
+
+// The owner hears on WhatsApp about anything waiting in Admin → Community.
+const tellOwnerCommunity = (ctx, env, text) => ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `🐾 ${text}\n\nSee it in your site admin → Community: ${SITE}/admin.html#community` }).catch(() => {}));
+
+// POST /api/community/post { topic, body, photos: [data URIs], agreed?, name? } → { ok, held, why, post }
+async function handleCommunityNewPost(request, url, env, ctx) {
+  const { account, b, stop } = await communityWriter(request, url, env);
+  if (stop) return stop;
+  const topic = COMMUNITY_TOPICS.find((t) => t.slug === b.topic);
+  const body = communityText(b.body, COMMUNITY_POST_MAX);
+  if (!topic) return userJson({ error: 'Choose a topic.' }, 400);
+  if (body.length < 2) return userJson({ error: 'Write something first.' }, 400);
+  let photos;
+  try { photos = communityPhotos(b.photos); } catch (err) { return userJson({ error: err.message }, 400); }
+
+  const recent = await sbJson(env, `community_posts?account_id=eq.${account.id}&select=body,photos,status,created_at&order=created_at.desc&limit=50`);
+  if (!recent.ok) return communityError(recent);
+  const limit = communityLimit('post', recent.body);
+  if (limit) return userJson({ error: limit }, 429);
+  if (recent.body.some((p) => p.body === body && Date.parse(p.created_at) > Date.now() - 864e5)) return userJson({ error: 'You already posted that.' }, 409);
+
+  // Photos can't be checked by words, so somebody's first ones are looked at.
+  const trusted = recent.body.some((p) => p.status === 'published' && p.photos.length);
+  const why = communityHoldReason(body) || (photos.length && !trusted ? 'it is a first post with photos' : null);
+  const id = crypto.randomUUID();
+  const files = photos.length ? await storeCommunityPhotos(env, id, photos) : [];
+  if (!files) return userJson({ error: 'Could not upload the photos. Try again.' }, 502);
+  const row = { id, account_id: account.id, author_name: communityName(account), topic: topic.slug, body, photos: files, status: why ? 'held' : 'published', held_reason: why };
+  const saved = await sbJson(env, `community_posts?select=${COMMUNITY_POST_FIELDS}`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) });
+  if (!saved.ok || !saved.body?.[0]) {
+    if (files.length) await deleteStoredFiles(env, files);
+    return userJson({ error: 'Could not save your post. Try again.' }, 502);
+  }
+  if (why) tellOwnerCommunity(ctx, env, `A community post by ${row.author_name} is waiting for you: ${why}. "${quoteText(body)}"`);
+  return userJson({ ok: true, held: Boolean(why), why, post: communityPost(saved.body[0], account.id) }, 201);
+}
+
+// POST /api/community/comment { post_id, parent_id?, body, agreed?, name? } → { ok, held, why, comment }
+async function handleCommunityNewComment(request, url, env, ctx) {
+  const { account, b, stop } = await communityWriter(request, url, env);
+  if (stop) return stop;
+  const body = communityText(b.body, COMMUNITY_COMMENT_MAX);
+  if (!body) return userJson({ error: 'Write a comment first.' }, 400);
+  if (!isUuid(b.post_id) || (b.parent_id && !isUuid(b.parent_id))) return userJson({ error: 'This post is no longer here.' }, 404);
+
+  const since = encodeURIComponent(new Date(Date.now() - 864e5).toISOString());
+  const [p, parent, blocked, recent] = await Promise.all([
+    sbJson(env, `community_posts?id=eq.${b.post_id}&status=eq.published&select=id,account_id,body&limit=1`),
+    b.parent_id ? sbJson(env, `community_comments?id=eq.${b.parent_id}&post_id=eq.${b.post_id}&status=eq.published&select=id,account_id&limit=1`) : null,
+    communityBlocked(env, account.id),
+    sbJson(env, `community_comments?account_id=eq.${account.id}&created_at=gte.${since}&select=post_id,body,status,created_at&order=created_at.desc&limit=${COMMUNITY_LIMITS.comment.day}`),
+  ]);
+  if (!p.ok || !recent.ok) return communityError(p.ok ? recent : p);
+  const post = p.body[0];
+  if (!post || blocked.includes(post.account_id)) return userJson({ error: 'This post is no longer here.' }, 404);
+  if (parent && (!parent.ok || !parent.body[0] || blocked.includes(parent.body[0].account_id))) return userJson({ error: 'The comment you are answering is no longer here.' }, 404);
+  const limit = communityLimit('comment', recent.body);
+  if (limit) return userJson({ error: limit }, 429);
+  if (recent.body.some((c) => c.post_id === post.id && c.body === body)) return userJson({ error: 'You already said that here.' }, 409);
+
+  const why = communityHoldReason(body);
+  const row = { post_id: post.id, parent_id: b.parent_id || null, account_id: account.id, author_name: communityName(account), body, status: why ? 'held' : 'published', held_reason: why };
+  const saved = await sbJson(env, `community_comments?select=${COMMUNITY_COMMENT_FIELDS}`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) });
+  if (!saved.ok || !saved.body?.[0]) return userJson({ error: 'Could not save your comment. Try again.' }, 502);
+  if (why) tellOwnerCommunity(ctx, env, `A community comment by ${row.author_name} is waiting for you: ${why}. "${quoteText(body)}"`);
+  return userJson({ ok: true, held: Boolean(why), why, comment: communityComment(saved.body[0], account.id, post) }, 201);
+}
+
+// POST /api/community/like { post_id, like: true | false } → { ok, liked, likes }
+async function handleCommunityLike(request, url, env) {
+  const { me, b, stop } = await communityRequest(request, url, env);
+  if (stop) return stop;
+  if (!isUuid(b.post_id)) return userJson({ error: 'This post is no longer here.' }, 404);
+  const liked = b.like !== false;
+  const r = liked
+    ? await sbJson(env, 'community_likes?on_conflict=post_id,account_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ post_id: b.post_id, account_id: me }) })
+    : await sbJson(env, `community_likes?post_id=eq.${b.post_id}&account_id=eq.${me}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  if (r.status === 409) return userJson({ error: 'This post is no longer here.' }, 404); // the post was deleted
+  if (!r.ok) return communityError(r);
+  const p = await sbJson(env, `community_posts?id=eq.${b.post_id}&select=likes&limit=1`);
+  return userJson({ ok: true, liked, likes: p.body?.[0]?.likes ?? null });
+}
+
+// The post or comment a request is about ({ post_id } or { comment_id }), or null.
+async function communityItem(env, b) {
+  const kind = b?.comment_id ? 'comment' : 'post';
+  const id = b?.comment_id || b?.post_id;
+  if (!isUuid(id)) return null;
+  const r = await sbJson(env, `community_${kind}s?id=eq.${id}&select=*&limit=1`);
+  return r.ok && r.body[0] ? { kind, id, row: r.body[0], path: `community_${kind}s?id=eq.${id}` } : null;
+}
+
+// POST /api/community/report { post_id | comment_id, reason } → { ok }
+async function handleCommunityReport(request, url, env, ctx) {
+  const { me, b, stop } = await communityRequest(request, url, env);
+  if (stop) return stop;
+  const item = await communityItem(env, b);
+  if (!item) return userJson({ error: 'That is no longer here.' }, 404);
+  if (item.row.account_id === me) return userJson({ error: `That ${item.kind} is yours. You can delete it instead.` }, 400);
+  const since = encodeURIComponent(new Date(Date.now() - 864e5).toISOString());
+  const recent = await sbJson(env, `community_reports?account_id=eq.${me}&created_at=gte.${since}&select=id`);
+  if (recent.ok && recent.body.length >= COMMUNITY_LIMITS.report.day) return userJson({ error: 'You have sent a lot of reports today. Try again tomorrow.' }, 429);
+  const reason = cleanText(b.reason, 300) || 'No reason given';
+  const saved = await sbJson(env, 'community_reports', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ [`${item.kind}_id`]: item.id, account_id: me, reason }) });
+  if (saved.status === 409) return userJson({ ok: true }); // they reported it before
+  if (!saved.ok) return communityError(saved);
+
+  const now = await communityItem(env, b);
+  const n = now?.row.reports || 0;
+  const down = n >= COMMUNITY_REPORTS && now.row.status === 'published' && !now.row.is_team;
+  if (down) await sbJson(env, item.path, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'held', held_reason: `${n} people reported it` }) });
+  if (down) tellOwnerCommunity(ctx, env, `A community ${item.kind} by ${item.row.author_name} was reported by ${n} people and is hidden until you look at it. "${quoteText(item.row.body)}"`);
+  else if (n === 1) tellOwnerCommunity(ctx, env, `🚩 A community ${item.kind} by ${item.row.author_name} was reported: "${reason}".`);
+  return userJson({ ok: true });
+}
+
+// POST /api/community/block { post_id | comment_id } → { ok, name }: whoever wrote it
+async function handleCommunityBlock(request, url, env) {
+  const { me, b, stop } = await communityRequest(request, url, env);
+  if (stop) return stop;
+  const item = await communityItem(env, b);
+  if (!item) return userJson({ error: 'That is no longer here.' }, 404);
+  if (!item.row.account_id) return userJson({ error: "You can't block the PuppyPlace team." }, 400);
+  if (item.row.account_id === me) return userJson({ error: "You can't block yourself." }, 400);
+  const r = await sbJson(env, 'community_blocks?on_conflict=account_id,blocked_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ account_id: me, blocked_id: item.row.account_id }) });
+  return r.ok ? userJson({ ok: true, name: item.row.author_name }) : communityError(r);
+}
+
+// GET /api/community/blocks → { ok, blocks: [{ id, name, at }] }; POST /api/community/unblock { id }
+async function handleCommunityBlocks(request, env) {
+  if (!accountsReady(env)) return userJson({ error: COMMUNITY_NOT_READY }, 503);
+  const me = await readSession(request, env);
+  if (!me) return userJson({ error: 'Sign in first', login: true }, 401);
+  const r = await sbJson(env, `community_blocks?account_id=eq.${me}&select=id,created_at,who:pp_accounts!community_blocks_blocked_id_fkey(name)&order=created_at.desc&limit=200`);
+  return r.ok ? userJson({ ok: true, blocks: r.body.map((x) => ({ id: x.id, name: communityName(x.who), at: x.created_at })) }) : communityError(r);
+}
+
+async function handleCommunityUnblock(request, url, env) {
+  const { me, b, stop } = await communityRequest(request, url, env);
+  if (stop) return stop;
+  if (!isUuid(b.id)) return userJson({ error: 'Who do you want to unblock?' }, 400);
+  const r = await sbJson(env, `community_blocks?id=eq.${b.id}&account_id=eq.${me}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  return r.ok ? userJson({ ok: true }) : communityError(r);
+}
+
+// Deletes a post (with its comments and photos) or a comment (with the answers to it).
+async function deleteCommunityItem(env, item) {
+  const r = await sbJson(env, item.path, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  if (r.ok && item.row.photos?.length) await deleteStoredFiles(env, item.row.photos);
+  return r.ok;
+}
+
+// POST /api/community/delete { post_id | comment_id } → { ok }: your own
+async function handleCommunityDelete(request, url, env) {
+  const { me, b, stop } = await communityRequest(request, url, env);
+  if (stop) return stop;
+  const item = await communityItem(env, b);
+  if (!item || item.row.account_id !== me) return userJson({ error: 'That is no longer here.' }, 404);
+  return (await deleteCommunityItem(env, item)) ? userJson({ ok: true }) : userJson({ error: 'Could not delete it. Try again.' }, 502);
+}
+
+// GET /api/community/unread → { count }: what is new in Activity, for the tab's badge
+async function handleCommunityUnread(request, env) {
+  const me = accountsReady(env) ? await readSession(request, env) : null;
+  if (!me) return userJson({ count: 0 });
+  const r = await sbJson(env, `community_notices?account_id=eq.${me}&seen_at=is.null&select=id&limit=100`);
+  return userJson({ count: r.ok ? r.body.length : 0 });
+}
+
+// GET /api/community/activity → { ok, notices: [{ id, kind, name, text, post_id, comment_id, at, new }] },
+// and marks them seen. kind: 'comment' on your post, 'reply' to your comment, 'live' (approved).
+async function handleCommunityActivity(request, env, ctx) {
+  if (!accountsReady(env)) return userJson({ error: COMMUNITY_NOT_READY }, 503);
+  const me = await readSession(request, env);
+  if (!me) return userJson({ error: 'Sign in to see your activity', login: true }, 401);
+  const r = await sbJson(env, `community_notices?account_id=eq.${me}&select=id,kind,seen_at,created_at,post_id,comment_id,post:community_posts(body),comment:community_comments(account_id,author_name,is_team,body)&order=created_at.desc&limit=50`);
+  if (!r.ok) return communityError(r);
+  if (r.body.some((n) => !n.seen_at)) {
+    ctx.waitUntil(sbJson(env, `community_notices?account_id=eq.${me}&seen_at=is.null`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ seen_at: new Date().toISOString() }) }).catch(() => {}));
+  }
+  return userJson({
+    ok: true,
+    notices: r.body.map((n) => ({
+      id: n.id, kind: n.kind, post_id: n.post_id, comment_id: n.comment_id, at: n.created_at, new: !n.seen_at,
+      ...(n.comment ? communityWho(n.comment) : { name: null, team: false, tint: null }),
+      text: quoteText(n.comment?.body || n.post?.body || ''), post: quoteText(n.post?.body || '', 60),
+    })),
+  });
+}
+
+// POST /api/admin/community { token, action, … }
+//   list                                → { topics, posts, comments, banned }, with who wrote them (and the number)
+//   set    { post_id | comment_id, status: 'published' | 'hidden' }   (its reports are then dealt with)
+//   delete { post_id | comment_id }
+//   post   { topic, body, photos }  and  reply { post_id, parent_id?, body }: as the PuppyPlace team
+//   ban, unban { account_id }           (a ban also hides everything they wrote)
+async function handleAdminCommunity(request, env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return jsonResp({ error: 'Server not configured' }, 503);
+  let b;
+  try { b = await request.json(); } catch { return jsonResp({ error: 'Invalid request' }, 400); }
+  if (!(await verifyToken(b?.token, env))) return jsonResp({ error: 'Unauthorized' }, 401);
+  const quiet = { Prefer: 'return=minimal' };
+  const done = (r, what) => (r.ok ? jsonResp({ ok: true }, 200) : jsonResp({ error: `Could not ${what}. Try again.` }, 502));
+  const team = { account_id: null, author_name: 'PuppyPlace', is_team: true };
+
+  if (b.action === 'set' || b.action === 'delete') {
+    const item = await communityItem(env, b);
+    if (!item) return jsonResp({ error: 'That is gone. Refresh the list.' }, 404);
+    if (b.action === 'delete') return done({ ok: await deleteCommunityItem(env, item) }, 'delete it');
+    if (!['published', 'hidden'].includes(b.status)) return jsonResp({ error: 'Published or hidden?' }, 400);
+    const r = await sbJson(env, item.path, { method: 'PATCH', headers: quiet, body: JSON.stringify({ status: b.status, held_reason: null }) });
+    if (r.ok) await sbJson(env, `community_reports?${item.kind}_id=eq.${item.id}&closed_at=is.null`, { method: 'PATCH', headers: quiet, body: JSON.stringify({ closed_at: new Date().toISOString() }) });
+    return done(r, 'change it');
+  }
+  if (b.action === 'post') {
+    const topic = COMMUNITY_TOPICS.find((t) => t.slug === b.topic);
+    const body = communityText(b.body, COMMUNITY_POST_MAX);
+    if (!topic || !body) return jsonResp({ error: 'Choose a topic and write something.' }, 400);
+    let photos;
+    try { photos = communityPhotos(b.photos); } catch (err) { return jsonResp({ error: err.message }, 400); }
+    const id = crypto.randomUUID();
+    const files = photos.length ? await storeCommunityPhotos(env, id, photos) : [];
+    if (!files) return jsonResp({ error: 'Could not upload the photos. Try again.' }, 502);
+    const r = await sbJson(env, 'community_posts', { method: 'POST', headers: quiet, body: JSON.stringify({ id, ...team, topic: topic.slug, body, photos: files }) });
+    if (!r.ok && files.length) await deleteStoredFiles(env, files);
+    return done(r, 'post it');
+  }
+  if (b.action === 'reply') {
+    const body = communityText(b.body, COMMUNITY_COMMENT_MAX);
+    if (!isUuid(b.post_id) || (b.parent_id && !isUuid(b.parent_id)) || !body) return jsonResp({ error: 'Which post, and what to say?' }, 400);
+    return done(await sbJson(env, 'community_comments', { method: 'POST', headers: quiet, body: JSON.stringify({ post_id: b.post_id, parent_id: b.parent_id || null, ...team, body }) }), 'post the reply');
+  }
+  if (b.action === 'ban' || b.action === 'unban') {
+    if (!isUuid(b.account_id)) return jsonResp({ error: 'Who?' }, 400);
+    const banned_at = b.action === 'ban' ? new Date().toISOString() : null;
+    const r = await sbJson(env, 'community_members?on_conflict=account_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ account_id: b.account_id, banned_at }) });
+    if (r.ok && banned_at) {
+      await Promise.all(['posts', 'comments'].map((t) => sbJson(env, `community_${t}?account_id=eq.${b.account_id}&status=neq.hidden`, { method: 'PATCH', headers: quiet, body: JSON.stringify({ status: 'hidden', held_reason: null }) })));
+    }
+    return done(r, b.action === 'ban' ? 'ban them' : 'let them back');
+  }
+  if (b.action !== 'list') return jsonResp({ error: 'Unknown action' }, 400);
+
+  // The newest, and everything still waiting however old.
+  const queries = (t, more = '') => {
+    const select = `select=*,who:pp_accounts!community_${t}_account_id_fkey(name,phone,member:community_members(banned_at)),why:community_reports(reason,closed_at)${more}&order=created_at.desc&limit=200`;
+    return [`community_${t}?${select}`, `community_${t}?or=(status.eq.held,reports.gt.0)&${select}`];
+  };
+  const lists = await Promise.all([
+    ...queries('posts'), ...queries('comments', ',post:community_posts(body)'),
+    'community_members?banned_at=not.is.null&select=account_id,banned_at,who:pp_accounts(name,phone)&order=banned_at.desc&limit=200',
+  ].map((q) => sbJson(env, q)));
+  if (lists.some((r) => r.status === 404)) return jsonResp({ error: 'The community is not set up yet. Run supabase/community.sql once in Supabase → SQL Editor.', setup: true }, 503);
+  if (lists.some((r) => !r.ok)) return jsonResp({ error: 'Could not load the community. Try again.' }, 502);
+  const merge = (a, z) => [...new Map([...a.body, ...z.body].map((x) => [x.id, x])).values()]
+    .sort((x, y) => (x.created_at < y.created_at ? 1 : -1))
+    .map(({ who: person, why, ...x }) => ({
+      ...x,
+      ...(x.photos ? { photos: x.photos.map((f) => `${SITE}/img/${f}`) } : {}),
+      phone: person?.phone || null, full_name: person?.name || null, banned: Boolean(person?.member?.banned_at),
+      report_reasons: why.filter((r) => !r.closed_at).map((r) => r.reason),
+    }));
+  const posts = merge(lists[0], lists[1]);
+  const comments = merge(lists[2], lists[3]);
+  const banned = lists[4].body.map((m) => ({ account_id: m.account_id, banned_at: m.banned_at, name: m.who?.name || null, phone: m.who?.phone || null }));
+  return jsonResp({ ok: true, topics: COMMUNITY_TOPICS, posts, comments, banned }, 200);
 }
 
 /* ── IMAGES THROUGH CLOUDFLARE ───────────────────────────────────────────

@@ -571,6 +571,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
         <div class="sb-link" onclick="showPanel('messages',this)"><span class="sb-link-ico">💬</span> Messages <span class="sb-badge" id="sbMsgCount">0</span></div>
         <div class="sb-link" onclick="showPanel('leads',this)"><span class="sb-link-ico">🎯</span> Leads</div>
         <div class="sb-link" onclick="showPanel('comments',this)"><span class="sb-link-ico">🗨️</span> Comments <span class="sb-badge" id="sbCommentsCount">0</span></div>
+        <div class="sb-link" onclick="showPanel('community',this)"><span class="sb-link-ico">🐶</span> Community <span class="sb-badge" id="sbCommunityCount">0</span></div>
         <div class="sb-link" onclick="showPanel('guides',this)"><span class="sb-link-ico">📘</span> Breed guides <span class="sb-badge" id="sbGuidesCount">0</span></div>
         <div class="sb-section">Store</div>
         <div class="sb-link" onclick="showPanel('hero',this)"><span class="sb-link-ico">🖼️</span> Hero Images</div>
@@ -893,6 +894,22 @@ input,select,textarea{font-family:'Nunito',sans-serif}
           </div>
           <div class="dx-pills" id="cmPills"></div>
           <div id="cmList"><div class="dx-empty">Loading…</div></div>
+        </div>
+
+        <div class="panel" id="panelCommunity">
+          <div class="dx-toolbar">
+            <div><div class="dx-h">Community</div><div class="dx-sub">What people post in the PuppyPlace Pets app. Most of it shows at once. Anything with a link, a number, payment words, an advert or rude words, somebody's first photos, and anything 3 people report waits here for you.</div></div>
+            <div class="dx-tools"><input class="filter-sel" id="cySearch" placeholder="Search text, name or number" oninput="renderCommunity()" style="min-width:200px"/><button class="add-btn" onclick="toggleCommunityForm()">＋ New post</button><button class="add-btn" onclick="loadCommunity()">↻ Refresh</button></div>
+          </div>
+          <div class="dx-card" id="cyForm" style="display:none;margin-bottom:14px">
+            <div class="dx-card-h"><div><div class="dx-card-t">New post as PuppyPlace</div><div class="dx-card-s">It shows at once, marked as the PuppyPlace team.</div></div></div>
+            <select class="filter-sel" id="cyTopic" aria-label="Topic"></select>
+            <textarea id="cyBody" class="form-input" rows="5" maxlength="3000" style="width:100%;margin:10px 0" placeholder="A tip, a question for everyone, a pet of the week…"></textarea>
+            <label style="font-size:13px;font-weight:800">Photos (up to 4) <input type="file" id="cyPhotos" accept="image/*" multiple/></label>
+            <div class="dx-acts" style="margin-top:12px"><button class="add-btn" id="cyPostBtn" onclick="sendCommunityPost()">Post</button><button class="dx-btn" onclick="toggleCommunityForm()">Cancel</button></div>
+          </div>
+          <div class="dx-pills" id="cyPills"></div>
+          <div id="cyList"><div class="dx-empty">Loading…</div></div>
         </div>
 
         <div class="panel" id="panelLeads">
@@ -1498,7 +1515,7 @@ function showPanel(name, el){
   document.getElementById('panel'+name.charAt(0).toUpperCase()+name.slice(1)).classList.add('active');
   document.querySelectorAll('.sb-link').forEach(l=>l.classList.remove('on'));
   if(el) el.classList.add('on');
-  const titles = {dashboard:'Dashboard',products:'Products',blog:'Blog Posts',stats:'Stats',orders:'Orders',pets:'Pets',edits:'Edit Requests',messages:'Messages',leads:'Leads',comments:'Blog Comments',guides:'Breed Guides',hero:'Hero Images',homepage:'Homepage Settings',settings:'Settings'};
+  const titles = {dashboard:'Dashboard',products:'Products',blog:'Blog Posts',stats:'Stats',orders:'Orders',pets:'Pets',edits:'Edit Requests',messages:'Messages',leads:'Leads',comments:'Blog Comments',community:'Community',guides:'Breed Guides',hero:'Hero Images',homepage:'Homepage Settings',settings:'Settings'};
   const title = titles[name]||name;
   document.getElementById('pageTitle').textContent = title;
   const mobTitle = document.getElementById('mobPageTitle');
@@ -1513,6 +1530,7 @@ function showPanel(name, el){
   if(name==='messages') loadMessages();
   if(name==='leads') loadLeads();
   if(name==='comments') loadComments();
+  if(name==='community') loadCommunity();
   if(name==='blog') loadBlogPosts();
   if(name==='stats') loadStats();
   if(name==='pets') loadPets();
@@ -1759,6 +1777,8 @@ function renderDashboard(o){
   const at=[];
   if(pe&&pe.pending>0) at.push({go:"showPanel('pets',null)",t:`${pe.pending} pet listing${pe.pending===1?'':'s'} waiting for approval`,s:pe.oldest_pending?`Oldest from ${ago(pe.oldest_pending)}${pe.pending_over_day?` · ${pe.pending_over_day} waiting over a day`:''}`:''});
   if(gd&&gd.draft>0) at.push({go:"showPanel('guides',null)",t:`${gd.draft} breed guide${gd.draft===1?'':'s'} to review`,s:'Hidden from buyers until you approve'});
+  const cyWaiting=cyItems().filter(cyNeeds).length;
+  if(cyWaiting) at.push({go:"showPanel('community',null)",t:`${cyWaiting} community post${cyWaiting===1?'':'s'} or comment${cyWaiting===1?'':'s'} to look at`,s:'Waiting for approval, or reported'});
   if(od&&od.stuck>0) at.push({go:"showPanel('orders',null)",t:`${od.stuck} order${od.stuck===1?'':'s'} still processing after 2 days`,s:'Check with the customer or update the status'});
   if(od&&od.open>0&&!od.stuck) at.push({go:"showPanel('orders',null)",t:`${od.open} open order${od.open===1?'':'s'}`,s:'Processing or shipped'});
   if(pe&&pe.one_photo>0) at.push({go:"showPanel('pets',null)",t:`${pe.one_photo} pet${pe.one_photo===1?'':'s'} with one photo or none`,s:'Listings with more photos get more messages'});
@@ -2293,6 +2313,85 @@ async function sendCommentReply(id){
   if(!body){ showToast('Write your reply first','warning'); return; }
   try{ await adminApi('/api/admin/comments',{action:'reply',parent_id:id,body}); }catch(err){ showToast('❌ '+err.message,'error'); return; }
   showToast('✅ Reply posted under the comment','success'); loadComments();
+}
+
+// ── Community (the PuppyPlace Pets app): publish, take down, reply, ban, and post as the team ──
+let _cy={posts:[],comments:[],banned:[],topics:[]}, _cyTab='needs';
+const cyNeeds=x=>x.status==='held'||(x.status==='published'&&x.reports>0);
+function cyItems(){ return [..._cy.posts.map(x=>({...x,kind:'post'})),..._cy.comments.map(x=>({...x,kind:'comment'}))].sort((a,z)=>a.created_at<z.created_at?1:-1); }
+function cyBadge(){ document.getElementById('sbCommunityCount').textContent=cyItems().filter(cyNeeds).length; }
+async function loadCommunity(){
+  const box=document.getElementById('cyList');
+  box.innerHTML='<div class="dx-empty">Loading…</div>';
+  try{ _cy=await adminApi('/api/admin/community',{action:'list'}); }
+  catch(err){ box.innerHTML=`<div class="dx-notice">${escHtml(err.message)}</div>`; document.getElementById('cyPills').innerHTML=''; return; }
+  document.getElementById('cyTopic').innerHTML=_cy.topics.map(t=>`<option value="${escA(t.slug)}">${escHtml(t.emoji+' '+t.name)}</option>`).join('');
+  cyBadge(); renderCommunity();
+}
+const cyPhone=n=>n?` <span style="font-weight:500;color:var(--gray)">· <a href="https://wa.me/${escA(String(n).replace(/\D/g,''))}" target="_blank" rel="noopener" style="color:var(--orange)">+${escHtml(n)}</a></span>`:'';
+function renderCommunity(){
+  const q=(document.getElementById('cySearch').value||'').trim().toLowerCase();
+  const box=document.getElementById('cyList'), all=cyItems();
+  const tabs={needs:cyNeeds,posts:x=>x.kind==='post'&&x.status==='published',comments:x=>x.kind==='comment'&&x.status==='published',hidden:x=>x.status==='hidden'};
+  document.getElementById('cyPills').innerHTML=[['needs','⏳ Needs you'],['posts','📝 Posts'],['comments','💬 Comments'],['hidden','🙈 Taken down']]
+    .map(([v,l])=>[v,l,all.filter(tabs[v]).length]).concat([['banned','🚫 Banned',_cy.banned.length]])
+    .map(([v,l,n])=>`<button class="dx-pill${_cyTab===v?' on':''}" onclick="_cyTab='${v}';renderCommunity()">${l} · ${n}</button>`).join('');
+  const has=(...v)=>!q||v.some(x=>String(x||'').toLowerCase().includes(q));
+  if(_cyTab==='banned'){
+    const list=_cy.banned.filter(b=>has(b.name,b.phone));
+    box.innerHTML=list.map(b=>`<div class="dx-card" style="margin-bottom:12px"><div class="dx-card-t">${escHtml(b.name||'A member')}${cyPhone(b.phone)}</div><div class="dx-card-s">Banned ${escHtml(ago(b.banned_at))}. They can read the community but not write in it.</div><div class="dx-acts"><button class="dx-btn" onclick="banCommunity('${sid(b.account_id)}',false)">↩️ Let them back</button></div></div>`).join('')||'<div class="dx-card"><div class="dx-ok">Nobody is banned.</div></div>';
+    return;
+  }
+  const list=all.filter(x=>tabs[_cyTab](x)&&has(x.body,x.author_name,x.full_name,x.phone,x.post?.body));
+  if(!list.length){ box.innerHTML=`<div class="dx-card"><div class="dx-ok">${q?'Nothing matches.':_cyTab==='needs'?'Nothing is waiting for you. 🎉':'Nothing here yet.'}</div></div>`; return; }
+  const topic=t=>{ const x=_cy.topics.find(y=>y.slug===t); return x?x.emoji+' '+x.name:t; };
+  const short=t=>t&&t.length>60?t.slice(0,59)+'…':t||'';
+  box.innerHTML=list.map(x=>{
+    const id=sid(x.id), ref=`'${x.kind}','${id}'`, noun=x.kind;
+    const badge=x.reports>0?`<span class="badge badge-sale">🚩 Reported · ${Number(x.reports)}</span>`:x.status==='held'?'<span class="badge badge-popular">⏳ Waiting</span>':x.status==='hidden'?'<span class="badge" style="background:#6b7280;color:#fff">🙈 Taken down</span>':'<span class="badge badge-new">✅ Showing</span>';
+    return `<div class="dx-card" style="margin-bottom:12px">
+      <div class="dx-card-h"><div>
+        <div class="dx-card-t">${x.is_team?'🐾 PuppyPlace team':escHtml(x.full_name||x.author_name)}${x.is_team?'':cyPhone(x.phone)}${x.banned?' <span class="badge badge-sale">Banned</span>':''}</div>
+        <div class="dx-card-s">${escHtml(fmtStamp(x.created_at))} · ${escHtml(ago(x.created_at))} · ${x.kind==='post'?`${escHtml(topic(x.topic))} · ❤️ ${Number(x.likes)} · 💬 ${Number(x.comments)}`:`${x.parent_id?'reply':'comment'} on “${escHtml(short(x.post?.body))}”`}</div>
+      </div><div>${badge}</div></div>
+      <div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;margin:4px 0 8px">${escHtml(x.body)}</div>
+      ${x.photos?.length?`<div class="dx-gal">${x.photos.map(u=>`<a href="${escA(u)}" target="_blank" rel="noopener"><img src="${escA(u)}?w=400" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px"/></a>`).join('')}</div>`:''}
+      ${x.status==='held'&&x.held_reason?`<div class="dx-warn">Waiting because ${escHtml(x.held_reason)}</div>`:''}
+      ${x.report_reasons.length?`<div class="dx-warn">🚩 ${x.report_reasons.map(escHtml).join(' · ')}</div>`:''}
+      <div class="dx-acts">
+        ${x.status!=='published'?`<button class="dx-btn" onclick="setCommunity(${ref},'published')">✅ Publish</button>`:x.reports>0?`<button class="dx-btn" onclick="setCommunity(${ref},'published')">✅ Keep it</button>`:''}
+        ${x.status!=='hidden'?`<button class="dx-btn" onclick="setCommunity(${ref},'hidden')">🙈 Take down</button>`:''}
+        ${x.status==='published'?`<button class="dx-btn" onclick="document.getElementById('cyr-${id}').style.display='block';document.getElementById('cyrt-${id}').focus()">💬 Reply</button>`:''}
+        <button class="dx-btn" style="color:var(--red)" onclick="deleteCommunity(${ref})">🗑 Delete</button>
+        ${x.is_team||!x.account_id?'':x.banned?`<button class="dx-btn" onclick="banCommunity('${sid(x.account_id)}',false)">↩️ Let them back</button>`:`<button class="dx-btn" style="color:var(--red)" onclick="banCommunity('${sid(x.account_id)}',true)">🚫 Ban</button>`}
+      </div>
+      <div id="cyr-${id}" style="display:none;margin-top:10px"><textarea id="cyrt-${id}" class="form-input" rows="3" maxlength="1000" style="width:100%" placeholder="Answer as the PuppyPlace team. ${noun==='post'?'It shows under the post.':'It shows under the comment.'}"></textarea><div class="dx-acts" style="margin-top:8px"><button class="dx-btn" onclick="replyCommunity(${ref})">Send reply</button><button class="dx-btn" onclick="document.getElementById('cyr-${id}').style.display='none'">Cancel</button></div></div>
+    </div>`; }).join('');
+}
+async function cyDo(body,done){
+  try{ await adminApi('/api/admin/community',body); }catch(err){ showToast('❌ '+err.message,'error'); return false; }
+  showToast(done,'success'); loadCommunity(); return true;
+}
+const setCommunity=(kind,id,status)=>cyDo({action:'set',[kind+'_id']:id,status},status==='published'?'✅ Showing in the app':'Taken down');
+const deleteCommunity=(kind,id)=>confirm(kind==='post'?'Delete this post for good? Its comments and photos go too.':'Delete this comment for good? Any replies under it go too.')&&cyDo({action:'delete',[kind+'_id']:id},'Deleted');
+const banCommunity=(account_id,on)=>(!on||confirm('Ban this person? They can no longer post, and everything they wrote is taken down.'))&&cyDo({action:on?'ban':'unban',account_id},on?'🚫 Banned':'They can post again. What was taken down stays down until you publish it.');
+function replyCommunity(kind,id){
+  const body=(document.getElementById('cyrt-'+id).value||'').trim();
+  if(!body){ showToast('Write your reply first','warning'); return; }
+  const c=kind==='comment'?_cy.comments.find(x=>x.id===id):null;
+  cyDo({action:'reply',post_id:c?c.post_id:id,parent_id:c?id:null,body},'✅ Reply posted');
+}
+function toggleCommunityForm(){ const f=document.getElementById('cyForm'); f.style.display=f.style.display==='none'?'block':'none'; }
+async function sendCommunityPost(){
+  const btn=document.getElementById('cyPostBtn'), text=document.getElementById('cyBody'), files=document.getElementById('cyPhotos');
+  if(!text.value.trim()){ showToast('Write something first','warning'); return; }
+  if(files.files.length>4){ showToast('Up to 4 photos','warning'); return; }
+  btn.disabled=true; btn.textContent='Posting…';
+  try{
+    const photos=await Promise.all([...files.files].map(async f=>{ const small=await compressImage(f,1280,0.75); return new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>no(new Error('Could not read that photo')); r.readAsDataURL(small); }); }));
+    if(await cyDo({action:'post',topic:document.getElementById('cyTopic').value,body:text.value,photos},'✅ Posted in the app')){ text.value=''; files.value=''; toggleCommunityForm(); }
+  }catch(err){ showToast('❌ '+err.message,'error'); }
+  btn.disabled=false; btn.textContent='Post';
 }
 
 // ── Leads: who tapped Contact on WhatsApp or sent a message, and where they came from ──
@@ -3501,6 +3600,10 @@ async function _extendedInit() {
   adminApi('/api/admin/edits',{action:'list'}).then(d=>{document.getElementById('sbEditsCount').textContent=(d.edits||[]).length;}).catch(()=>{});
   adminApi('/api/admin/messages',{action:'list'}).then(d=>{_threads=d.threads||[];msgBadge();}).catch(()=>{});
   adminApi('/api/admin/comments',{action:'list'}).then(d=>{_comments=d.comments||[];cmBadge();}).catch(()=>{});
+  adminApi('/api/admin/community',{action:'list'}).then(d=>{_cy=d;cyBadge();if(_ov) renderDashboard(_ov);}).catch(()=>{});
+  // A link to one panel, such as the one in the WhatsApp alerts: admin.html#community
+  const link=[...document.querySelectorAll('.sb-link')].find(l=>location.hash&&(l.getAttribute('onclick')||'').startsWith(`showPanel('${location.hash.slice(1)}'`));
+  if(link) link.click();
 }
 </script>
 </body>

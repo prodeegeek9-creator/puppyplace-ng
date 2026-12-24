@@ -23,6 +23,10 @@ Until it is run the dashboard says so and the rest of the admin works as before.
 
 - **Blog Comments**: readers can comment under every blog post once they sign in with their WhatsApp number and code (only their first name shows, never the number; 5 comments an hour, 20 a day). A comment shows at once, unless it has a link, an email address, a phone number or payment words: that one waits, and you get a WhatsApp message. The **Comments** tab lists Waiting, Showing, Hidden or All, with who wrote it (number tappable), the post, and **Publish / Hide / Reply / Delete**. A reply is marked "PuppyPlace team" and shows under the comment. **Run `supabase/blog_comments.sql` once** (already run on the live database); until then the comment box stays hidden.
 
+- **Community**: what people post and comment in the PuppyPlace Pets app. **Needs you** (waiting or reported), Posts, Comments, Taken down and Banned, with who wrote it (number tappable), its photos and why it waits or was reported, and **Publish / Keep it / Take down / Reply / Delete / Ban**. *New post as PuppyPlace* writes one. **Run `supabase/community.sql` once** (already run on the live database); until then the app says the community is opening soon. How it works: [community.md](community.md).
+
+Every tab has its own address, which the WhatsApp alerts use: `/admin.html#community`, `#comments`, `#orders`, and so on.
+
 ## API (admin token, from the sign-in)
 
 | Route | Body | Returns |
@@ -36,3 +40,5 @@ Until it is run the dashboard says so and the rest of the admin works as before.
 | `POST /api/blog-comments` | `{ slug, body }` (reader sign-in cookie) | `{ ok, held, comment? }`; 401 `{ login: true }` when not signed in; 409 duplicate; 429 over the limit |
 | `POST /api/admin/comments` | `{ token, action: 'list' }` | `{ ok, comments }` with `phone` and `held_reason`; 503 `setup: true` before the SQL |
 | `POST /api/admin/comments` | `{ token, action: 'set', id, status }` / `'delete', id` / `'reply', parent_id, body` | `{ ok }` |
+| `POST /api/admin/community` | `{ token, action: 'list' }` | `{ ok, topics, posts, comments, banned }`, with `phone`, `held_reason` and `report_reasons`; 503 `setup: true` before the SQL |
+| `POST /api/admin/community` | `{ token, action: 'set', post_id \| comment_id, status }` / `'delete', …` / `'post', topic, body, photos` / `'reply', post_id, parent_id?, body` / `'ban' \| 'unban', account_id` | `{ ok }` |
