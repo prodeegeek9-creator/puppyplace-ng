@@ -117,7 +117,7 @@ export default {
     if (url.pathname === '/api/blog-comments' && request.method === 'POST') return handleBlogCommentPost(request, url, env, ctx);
     if (url.pathname === '/api/admin/comments' && request.method === 'POST') return handleAdminComments(request, env);
 
-    // The Community tab of the PuppyPlace Pets app
+    // The community: /community.html, and the Community tab of the PuppyPlace Pets app
     if (url.pathname.startsWith('/api/community/')) return handleCommunity(request, url, env, ctx);
     if (url.pathname === '/api/admin/community' && request.method === 'POST') return handleAdminCommunity(request, env);
 
@@ -2243,11 +2243,11 @@ async function handleAdminComments(request, env) {
 }
 
 /* ── COMMUNITY ──────────────────────────────────────────────────────────────
- * The Community tab of the PuppyPlace Pets app (apps/pets): threads by topic,
- * with photos, comments and likes. Reading is open. Writing needs the same
- * WhatsApp sign-in as buyers and one yes to the community rules, and only the
- * first name is ever shown: no number or account id is sent out, except to the
- * admin. A post or comment shows at once unless communityHoldReason (or a first
+ * /community.html and the Community tab of the PuppyPlace Pets app (apps/pets):
+ * threads by topic, with photos, comments and likes. Reading is open. Writing
+ * needs the same WhatsApp sign-in as buyers and one yes to the community rules,
+ * and only the first name is ever shown: no number or account id is sent out,
+ * except to the admin. A post or comment shows at once unless communityHoldReason (or a first
  * photo) holds it for Admin → Community. When COMMUNITY_REPORTS people report
  * one, it comes down until the admin has looked. Somebody blocked and whoever
  * blocked them no longer see each other. Tables: supabase/community.sql (counts
@@ -2264,7 +2264,7 @@ const COMMUNITY_CACHE_SECONDS = 30; // for people not signed in
 const COMMUNITY_POST_MAX = 3000;
 const COMMUNITY_COMMENT_MAX = 1000;
 const COMMUNITY_PHOTOS = 4;
-const COMMUNITY_PHOTO_BYTES = 1.5 * 1024 * 1024; // the app sends about 0.3 MB
+const COMMUNITY_PHOTO_BYTES = 1.5 * 1024 * 1024; // the page and the app send about 0.3 MB
 const COMMUNITY_REPORTS = 3;
 const COMMUNITY_WAITING = 3; // how many of one person's can wait for approval
 const COMMUNITY_LIMITS = { post: { hour: 5, day: 10 }, comment: { hour: 30, day: 100 }, report: { day: 20 } };
@@ -2272,7 +2272,7 @@ const COMMUNITY_NOT_READY = 'The community is not open yet. Check back soon.';
 
 // Strong abuse, sexual words and threats. Everyday pet words (bitch, cock…) are left out.
 const ABUSE_IN_TEXT = /\b(f+u+c+k\w*|fck\w*|motherf\w*|cunts?|whores?|sluts?|nigg(?:a|er)s?|faggots?|dickheads?|assholes?|ashawo|ashewo|olosho|porn\w*|nudes|sex (?:video|chat|call)s?|rap(?:e|ed|ist)|kill yourself|(?:will|gonna|i'll) kill you)\b/i;
-// Somebody selling: that belongs in the app's Sell tab, where a listing is checked first.
+// Somebody selling: that belongs on the Sell page (or the app's Sell tab), where a listing is checked first.
 const ADVERT_IN_TEXT = /\b((?:available|now|up|puppies|pups|kittens|dogs|cats|birds|rabbits|fish) for sale|(?:i am|i'm|am|im|we are|we're) selling|selling (?:my|our|off)|(?:dm|inbox|chat|text|call|message)(?: me| us)? (?:for|to) (?:the |more |your )?(?:prices?|details|orders?|enquir\w+|inquir\w+|buy)|order now|buy now|place your orders?|we deliver|nationwide delivery)\b/i;
 
 // Why a post or comment waits for the admin instead of showing at once, or null.
@@ -2411,7 +2411,7 @@ async function communityRequest(request, url, env) {
 }
 
 // Before somebody posts or comments: their account, if they may. The first time,
-// the app shows the rules and sends the post again with agreed: true (and the
+// the page or app shows the rules and sends it again with agreed: true (and the
 // first name, from someone who never gave one).
 async function communityWriter(request, url, env) {
   const { me, b, stop } = await communityRequest(request, url, env);
@@ -5008,8 +5008,10 @@ svg{flex-shrink:0}
 .flag{display:inline-flex;width:18px;height:12px;margin-left:8px;vertical-align:-1px;border-radius:1px;overflow:hidden}
 .flag i{flex:1;background:#008751}.flag i:nth-child(2){background:#fff}
 
+@media(max-width:1100px){.nav-links{position:static;transform:none;gap:22px}.nav-right{gap:16px}}
+@media(max-width:900px){.nav-cta{display:none}}
 @media(max-width:1000px){
-  .nav{padding:0 24px}.nav-links{gap:28px}
+  .nav{padding:0 24px}
   .wrap{padding:0 24px}
   .top{grid-template-columns:1fr 1fr;gap:16px}
   .info h1{font-size:30px}
@@ -5069,6 +5071,7 @@ svg{flex-shrink:0}
     <a class="nav-link" href="/">Home</a>
     <a class="nav-link" href="/shop.html">Shop</a>
     <a class="nav-link on" href="/pets.html">Pets</a>
+    <a class="nav-link" href="/community.html">Community</a>
     <a class="nav-link" href="/blog.html">Blog</a>
   </div>
   <div class="nav-right">
@@ -5138,7 +5141,7 @@ svg{flex-shrink:0}
   </div>
 </footer>
 ${pageScript}
-<script src="/pp-auth.js" defer></script><script src="/pp-contact.js" defer></script><script src="/pp-inbox.js" defer></script><script src="/pp-account.js" defer></script><script src="/pp-pixel.js" defer></script>
+<script src="/pp-auth.js" defer></script><script src="/pp-contact.js" defer></script><script src="/pp-account.js" defer></script><script src="/pp-pixel.js" defer></script>
 <script>(function(){try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}document.addEventListener('click',function(ev){var a=ev.target&&ev.target.closest&&ev.target.closest('a[href*="wa.me"]');if(!a)return;var v=JSON.stringify({event:'whatsapp_click',path:location.pathname});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-event',v);},true);})();</script>
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
 </body>
@@ -5805,6 +5808,7 @@ async function serveSitemap(env) {
     { loc: 'https://puppyplace.ng/contact.html' },
     { loc: 'https://puppyplace.ng/blog.html', lastmod: newestPost },
     { loc: 'https://puppyplace.ng/pets.html', lastmod: newestPet },
+    { loc: 'https://puppyplace.ng/community.html' },
     { loc: 'https://puppyplace.ng/privacy.html' },
     { loc: 'https://puppyplace.ng/terms.html' },
     { loc: 'https://puppyplace.ng/faq.html' },
@@ -6385,7 +6389,8 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
   .mob-search-bar{display:block}
   body{padding-bottom:74px}
 }
-@media(max-width:420px){.nav-icons{gap:5px}.nav-ico{padding:7px 9px}.nav-back{padding:7px 10px}.nav-logo{font-size:18px}}
+@media(max-width:480px){.nav-back{display:none}} /* the line below the search box has the way back to the shop */
+@media(max-width:420px){.nav-icons{gap:5px}.nav-ico{padding:7px 9px}}
 </style>
 </head>
 <body>
@@ -6894,7 +6899,7 @@ try{(function(){
 try{updateBadges();renderCartDrawer();renderWishDrawer();}catch(e){console.error('[PuppyPlace] Cart init error:',e);}
 </script>
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
-<script src="/pp-inbox.js" defer></script><script src="/pp-account.js" defer></script><script src="/pp-pixel.js" defer></script>
+<script src="/pp-account.js" defer></script><script src="/pp-pixel.js" defer></script>
 </body>
 </html>`;
 }

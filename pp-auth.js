@@ -23,9 +23,10 @@
 
   function api(path, body) {
     return fetch(path, body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' })
+      .catch(function () { throw new Error('No connection. Check your internet and try again.'); })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
-          if (!res.ok) { var e = new Error(data.error || 'Something went wrong. Try again.'); e.status = res.status; throw e; }
+          if (!res.ok) { var e = new Error(data.error || 'Something went wrong. Try again.'); e.status = res.status; e.data = data; throw e; }
           return data;
         });
       });

@@ -1,4 +1,4 @@
--- The community in the PuppyPlace Pets app: threads with photos, comments,
+-- The community (/community.html and the PuppyPlace Pets app): threads with photos, comments,
 -- likes, reports and blocks (worker.js → COMMUNITY, docs/community.md). People
 -- sign in with the same WhatsApp login as buyers and sellers. Run once in
 -- Supabase → SQL Editor, after seller_accounts.sql. Safe to re-run.
@@ -99,7 +99,7 @@ create table if not exists public.community_blocks (
 );
 create index if not exists community_blocks_blocked_idx on public.community_blocks (blocked_id);
 
--- What the app's Activity list and badge show: somebody commented on your
+-- What the Activity list and its badge show: somebody commented on your
 -- thread, answered your comment, or what you wrote was approved.
 create table if not exists public.community_notices (
   id bigint generated always as identity primary key,

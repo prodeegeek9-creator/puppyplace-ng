@@ -898,7 +898,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
 
         <div class="panel" id="panelCommunity">
           <div class="dx-toolbar">
-            <div><div class="dx-h">Community</div><div class="dx-sub">What people post in the PuppyPlace Pets app. Most of it shows at once. Anything with a link, a number, payment words, an advert or rude words, somebody's first photos, and anything 3 people report waits here for you.</div></div>
+            <div><div class="dx-h">Community</div><div class="dx-sub">What people post on the Community page and in the PuppyPlace Pets app. Most of it shows at once. Anything with a link, a number, payment words, an advert or rude words, somebody's first photos, and anything 3 people report waits here for you.</div></div>
             <div class="dx-tools"><input class="filter-sel" id="cySearch" placeholder="Search text, name or number" oninput="renderCommunity()" style="min-width:200px"/><button class="add-btn" onclick="toggleCommunityForm()">＋ New post</button><button class="add-btn" onclick="loadCommunity()">↻ Refresh</button></div>
           </div>
           <div class="dx-card" id="cyForm" style="display:none;margin-bottom:14px">
@@ -2315,7 +2315,7 @@ async function sendCommentReply(id){
   showToast('✅ Reply posted under the comment','success'); loadComments();
 }
 
-// ── Community (the PuppyPlace Pets app): publish, take down, reply, ban, and post as the team ──
+// ── Community (/community.html and the PuppyPlace Pets app): publish, take down, reply, ban, and post as the team ──
 let _cy={posts:[],comments:[],banned:[],topics:[]}, _cyTab='needs';
 const cyNeeds=x=>x.status==='held'||(x.status==='published'&&x.reports>0);
 function cyItems(){ return [..._cy.posts.map(x=>({...x,kind:'post'})),..._cy.comments.map(x=>({...x,kind:'comment'}))].sort((a,z)=>a.created_at<z.created_at?1:-1); }
@@ -2372,7 +2372,7 @@ async function cyDo(body,done){
   try{ await adminApi('/api/admin/community',body); }catch(err){ showToast('❌ '+err.message,'error'); return false; }
   showToast(done,'success'); loadCommunity(); return true;
 }
-const setCommunity=(kind,id,status)=>cyDo({action:'set',[kind+'_id']:id,status},status==='published'?'✅ Showing in the app':'Taken down');
+const setCommunity=(kind,id,status)=>cyDo({action:'set',[kind+'_id']:id,status},status==='published'?'✅ Published':'Taken down');
 const deleteCommunity=(kind,id)=>confirm(kind==='post'?'Delete this post for good? Its comments and photos go too.':'Delete this comment for good? Any replies under it go too.')&&cyDo({action:'delete',[kind+'_id']:id},'Deleted');
 const banCommunity=(account_id,on)=>(!on||confirm('Ban this person? They can no longer post, and everything they wrote is taken down.'))&&cyDo({action:on?'ban':'unban',account_id},on?'🚫 Banned':'They can post again. What was taken down stays down until you publish it.');
 function replyCommunity(kind,id){
@@ -2389,7 +2389,7 @@ async function sendCommunityPost(){
   btn.disabled=true; btn.textContent='Posting…';
   try{
     const photos=await Promise.all([...files.files].map(async f=>{ const small=await compressImage(f,1280,0.75); return new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>no(new Error('Could not read that photo')); r.readAsDataURL(small); }); }));
-    if(await cyDo({action:'post',topic:document.getElementById('cyTopic').value,body:text.value,photos},'✅ Posted in the app')){ text.value=''; files.value=''; toggleCommunityForm(); }
+    if(await cyDo({action:'post',topic:document.getElementById('cyTopic').value,body:text.value,photos},'✅ Posted')){ text.value=''; files.value=''; toggleCommunityForm(); }
   }catch(err){ showToast('❌ '+err.message,'error'); }
   btn.disabled=false; btn.textContent='Post';
 }

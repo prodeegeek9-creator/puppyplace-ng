@@ -1,9 +1,10 @@
-# The community (PuppyPlace Pets app)
+# The community
 
-The **Community** tab of the app (`apps/pets`): people ask about pet care and
-breeds, look for lost pets and show theirs off. A post has a topic, text and up
-to 4 photos. Others comment, answer a comment and like the post. It is only in
-the app: the website has no community page.
+People ask about pet care and breeds, look for lost pets and show theirs off. A
+post has a topic, text and up to 4 photos. Others comment, answer a comment and
+like the post. It is one community in two places: puppyplace.ng/community.html
+and the **Community** tab of the PuppyPlace Pets app (`apps/pets`). Both show the
+same posts, with the same accounts, rules and approval.
 
 Anyone can read. Writing needs the same sign in as buying and selling (a
 WhatsApp number and a code), and one yes to the community rules. Only the first
@@ -22,14 +23,15 @@ A post or comment shows straight away, unless it:
 
 - has a phone number, a link, an email address or payment words
 - looks like an advert ("for sale", "we deliver", "DM me for price"): selling
-  belongs in the app's **Sell** tab, where every listing is checked first
+  belongs on the **Sell** page (the app's Sell tab), where every listing is
+  checked first
 - may have rude or abusive words
 - is somebody's **first post with photos**. Once you have approved one, their
   next photos show at once
 
 Those wait in **Admin → Community**, and you get a WhatsApp message with a link
-to it. The person sees "Waiting for approval" on it, and is told in the app when
-it is live.
+to it. The person sees "Waiting for approval" on it, and finds out in their
+activity (the bell) when it is live.
 
 ## Reports, blocks and bans
 
@@ -37,7 +39,8 @@ it is live.
   at the first report. When **3 people** have reported it, it comes down until
   you have looked. *Keep it* closes the reports, and it can be reported again.
 - Anyone signed in can **block** a person: neither sees the other's posts and
-  comments any more. They undo it in Account → Blocked people.
+  comments any more. They undo it under Blocked people (on the website in My
+  posts, in the app in Account).
 - **Ban** (admin only) stops somebody posting and takes down everything they
   wrote. *Let them back* lets them post again; what was taken down stays down
   until you publish it.
@@ -51,7 +54,7 @@ rules to agree to, a way to report, a way to block, and somebody who acts on it.
 and Banned. Each item shows who wrote it (full name and number, tappable), with
 **Publish**, **Keep it**, **Take down**, **Reply**, **Delete** and **Ban**. *New
 post as PuppyPlace* writes one with photos, and what the team writes is marked
-*Team* in the app. The Dashboard's "Needs your attention" counts what needs you.
+*Team*. The Dashboard's "Needs your attention" counts what needs you.
 
 ## Limits
 
@@ -63,7 +66,7 @@ the topics.
 
 ## What it costs
 
-- **Photos** are made small on the phone before they are sent (1,280 px, about
+- **Photos** are made small on the phone or computer before they are sent (1,280 px, about
   0.3 MB, no location inside), kept in the `hero-images` bucket under
   `community/`, and served from `/img/`, so Supabase sends each one once a month
   per Cloudflare location. The free plan keeps 1 GB: about 3,000 photos, shared

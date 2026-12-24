@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://puppyplace.ng/img/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Pet Community in Nigeria: Pet Care, Lost Pets & Photos | PuppyPlace</title>
+<meta name="description" content="Ask other pet owners in Nigeria about pet care and breeds, find a lost pet, and show yours off. Free to read, and you join with your WhatsApp number."/>
+<link rel="canonical" href="https://puppyplace.ng/community.html"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="PuppyPlace.ng"/>
+<meta property="og:title" content="The PuppyPlace Community"/>
+<meta property="og:description" content="Ask other pet owners in Nigeria about pet care and breeds, find a lost pet, and show yours off."/>
+<meta property="og:url" content="https://puppyplace.ng/community.html"/>
+<meta property="og:image" content="https://puppyplace.ng/img/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
+<meta property="og:locale" content="en_NG"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--orange:#ed6436;--orange-d:#d9541f;--soft:#fdeee7;--dark:#121210;--text:#1d1d1b;--gray:#686b73;--light:#f6f7f9;--border:#e8eaee;--red:#d63c2f;--green:#1e9e57}
+html.boxed{overflow:hidden}
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--light);color:var(--text);min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+a{text-decoration:none;color:inherit}
+button,input,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer}
+svg{flex-shrink:0}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+h1:focus{outline:none}
+
+/* ── NAV (as on the pets page) ── */
+.nav{background:var(--dark);padding:0 62px;height:68px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;border-bottom:1px solid rgba(255,255,255,.06)}
+.nav-links{display:flex;align-items:center;gap:44px;position:absolute;left:50%;transform:translateX(-50%)}
+.nav-link{color:#fff;font-size:14px;font-weight:500;height:68px;display:flex;align-items:center;position:relative}
+.nav-link:hover{color:var(--orange)}
+.nav-link.on{font-weight:700}
+.nav-link.on::after{content:'';position:absolute;left:-14px;right:-14px;bottom:16px;height:2px;background:var(--orange);border-radius:2px}
+.nav-right{display:flex;align-items:center;gap:22px}
+.nav-ico{background:none;border:none;color:#fff;display:flex;align-items:center;justify-content:center;position:relative;padding:4px}
+.nav-ico:hover{color:var(--orange)}
+.nav-ico .cnt{position:absolute;top:-4px;right:-6px;background:var(--orange);color:#fff;font-size:10px;font-weight:800;min-width:17px;height:17px;border-radius:9px;display:none;align-items:center;justify-content:center;padding:0 4px}
+.nav-cta{background:var(--orange);color:#fff;font-size:13px;font-weight:600;padding:9px 18px;border-radius:50px}
+.nav-cta:hover{background:var(--orange-d)}
+
+/* ── PAGE ── */
+.cols{display:grid;grid-template-columns:minmax(0,660px) 290px;gap:28px;justify-content:center;align-items:start;width:100%;padding:30px 24px 60px;flex:1}
+.intro{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+.intro p{color:var(--gray);font-size:15px;line-height:1.5;margin-top:4px}
+h1{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+h2{font-size:18px;font-weight:800;line-height:1.3}
+.lnk{background:none;border:0;color:var(--orange-d);font-weight:700;font-size:inherit;cursor:pointer}
+.lnk:hover{text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--orange);color:#fff;border:1.5px solid var(--orange);border-radius:50px;padding:12px 22px;font-size:14.5px;font-weight:700;white-space:nowrap}
+.btn:hover{background:var(--orange-d);border-color:var(--orange-d)}
+.btn.ghost{background:#fff;color:var(--text);border-color:var(--border)}
+.btn.ghost:hover{border-color:var(--orange);color:var(--orange-d)}
+.btn.wide{width:100%;padding:14px 22px}
+.btn[disabled]{opacity:.55;cursor:default}
+.fab{display:none}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:14px}
+.chips::-webkit-scrollbar{display:none}
+.chips.wrap{flex-wrap:wrap}
+.chip{flex-shrink:0;display:inline-flex;align-items:center;height:40px;padding:0 16px;border:1px solid var(--border);border-radius:50px;background:#fff;font-size:14px;font-weight:600;white-space:nowrap}
+.chip:hover{border-color:var(--orange)}
+.chip.on{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:700}
+.mine-more{font-size:14px;margin:0 0 14px}
+.back{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:var(--gray);margin-bottom:12px;padding:4px 0;background:none;border:0}
+.back:hover{color:var(--orange-d)}
+
+.card,.post{background:#fff;border:1px solid var(--border);border-radius:16px;box-shadow:0 2px 10px rgba(16,24,40,.04)}
+.card{padding:20px}
+.post{padding:18px 18px 14px;margin-bottom:14px}
+#posts .post{cursor:pointer}
+.who{display:flex;align-items:center;gap:10px}
+.av{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;width:40px;height:40px;font-size:17px}
+.who-t{flex:1;min-width:0}
+.names{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.names b{font-size:15px;font-weight:800;overflow-wrap:anywhere}
+.meta{color:var(--gray);font-size:13px}
+.badge{font-size:11px;font-weight:800;color:var(--orange-d);background:var(--soft);border-radius:6px;padding:2px 7px}
+.dots{background:none;border:0;color:var(--gray);padding:8px;margin:-8px;border-radius:50%;display:flex}
+.dots:hover{color:var(--text);background:var(--light)}
+.txt{display:block;font-size:15px;line-height:1.55;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.txt.cut{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:8;overflow:hidden}
+.waits{display:flex;align-items:center;gap:7px;background:var(--light);color:var(--gray);border-radius:8px;padding:8px 10px;font-size:13px;font-weight:700;margin-top:10px}
+.pics{display:grid;gap:6px;margin-top:12px;grid-template-columns:repeat(2,1fr)}
+.pics.n1{grid-template-columns:1fr}.pics.n3{grid-template-columns:repeat(3,1fr)}
+.pic{border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--light);aspect-ratio:1;cursor:zoom-in}
+.n1 .pic{aspect-ratio:4/3}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.acts{display:flex;gap:24px;margin-top:12px}
+.act{display:inline-flex;align-items:center;gap:7px;background:none;border:0;color:var(--gray);font-size:14px;font-weight:700;padding:6px;margin:-6px}
+a.act:hover,button.act:hover{color:var(--orange-d)}
+.act.on{color:var(--orange)}.act.on svg{fill:currentColor}
+
+/* ── ONE POST ── */
+.coms .none{color:var(--gray);font-size:14px;text-align:center;padding:26px 16px}
+.com{display:flex;gap:10px;padding:12px 18px;border-radius:14px;scroll-margin:90px}
+.com.sub{padding-left:62px}
+.com.new{background:var(--soft)}
+.com .av{width:34px;height:34px;font-size:14px}.com.sub .av{width:28px;height:28px;font-size:12px}
+.com-b{flex:1;min-width:0}
+.com .names b{font-size:14px}.com .meta{font-size:12px}
+.com .txt{margin-top:2px;line-height:1.5}
+.com .to{color:var(--orange-d)}
+.com .lnk{color:var(--gray);font-size:13px;padding:6px 0 2px}
+.say{display:flex;gap:8px;align-items:flex-end;margin:0 0 12px;flex-wrap:wrap}
+.com .say{margin:10px 0 4px}
+.say textarea{flex:1;min-width:0;height:46px;max-height:190px;resize:none;border:1.5px solid var(--border);border-radius:23px;background:#fff;padding:11px 17px;font-size:16px;line-height:22px;outline:none}
+.say textarea:focus{border-color:var(--orange)}
+.send{width:46px;height:46px;border-radius:50%;border:0;background:var(--orange);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.send[disabled]{background:#d5d8dd;cursor:default}
+.err{color:var(--red);font-size:14px;font-weight:700;line-height:1.5}
+.err:empty{display:none}
+.say .err{width:100%;padding:0 6px}
+
+/* ── WRITE ── */
+.lab{display:block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:20px 0 8px}
+.lab:first-child{margin-top:0}
+.fld{width:100%;border:1.5px solid var(--border);border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.5;background:#fff;outline:none;display:block}
+textarea.fld{min-height:160px;resize:vertical}
+.fld:focus{border-color:var(--orange)}
+.hint{color:var(--gray);font-size:13px;line-height:1.5;margin-top:8px}
+.tiles{display:flex;gap:10px;flex-wrap:wrap}
+.tile{position:relative;width:96px;height:96px;border-radius:12px;overflow:hidden;background:var(--light)}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile.add{border:1.5px dashed #cfd3da;background:#fff;color:var(--orange-d);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer}
+.tile.add:hover,.tile.add:focus-within{border-color:var(--orange)}
+.tile button{position:absolute;top:4px;right:4px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(18,18,16,.72);color:#fff;display:flex;align-items:center;justify-content:center}
+.write .err{margin-top:14px}.write .btn{margin-top:18px}
+.note{color:var(--gray);font-size:13px;line-height:1.5;margin-top:12px;text-align:center}
+
+/* ── LISTS ── */
+.rows{padding:0;overflow:hidden}
+.row{display:flex;gap:12px;align-items:flex-start;padding:14px 18px;border-bottom:1px solid var(--border)}
+.row:last-child{border-bottom:0}
+a.row:hover{background:var(--light)}
+a.row.new{background:var(--soft)}
+.row>div{flex:1;min-width:0;font-size:15px;line-height:1.45}
+.row p{color:var(--gray);font-size:14px;margin:2px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.live{background:var(--green);color:#fff}
+.empty{text-align:center;padding:52px 24px;color:var(--gray)}
+.empty svg{color:var(--orange)}
+.empty h2{color:var(--text);margin:12px 0 6px}
+.empty p{font-size:15px;line-height:1.55;max-width:380px;margin:0 auto}
+.empty .btn{margin-top:18px}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--orange);animation:spin .8s linear infinite;margin:54px auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tail{text-align:center;padding:6px 0 10px}
+.tail .err{margin-bottom:10px}
+
+/* ── RULES ── */
+.side{position:sticky;top:96px}
+.rules{list-style:none;display:grid;gap:12px;margin-top:14px}
+.rules li{display:flex;gap:10px;font-size:14px;line-height:1.5}
+.rules svg{color:var(--orange);margin-top:2px}
+.rules a{color:var(--orange-d);font-weight:700}
+.rules+p{color:var(--gray);font-size:13px;line-height:1.55;margin-top:14px}
+#view .rules{margin-top:0}#view .rules li{font-size:15px}#view .rules+p{font-size:14px}
+
+/* ── BOXES OVER THE PAGE ── */
+dialog{border:0;color:inherit}
+dialog:not([open]){display:none}
+dialog::backdrop{background:rgba(18,18,16,.55)}
+#sheet{position:fixed;inset:auto 0 0;width:100%;max-width:100%;max-height:88vh;overflow-y:auto;margin:0;background:#fff;border-radius:20px 20px 0 0;padding:22px 20px calc(18px + env(safe-area-inset-bottom))}
+#sheet h2{font-size:20px}
+#sheet .txt0{color:var(--gray);font-size:14.5px;line-height:1.55;margin-top:6px}
+#sheet .opts{display:grid;gap:8px;margin-top:16px}
+.opt{display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:10px 16px;border:0;border-radius:14px;background:var(--light);font-size:15px;font-weight:700;text-align:center}
+.opt:hover{background:#eceef2}
+.opt.danger{color:var(--red)}
+#sheet .btn.wide{margin-top:10px}#sheet .rules~.btn.wide{margin-top:10px}
+#sheet .err{margin-top:12px}
+#photo{width:100%;height:100%;max-width:none;max-height:none;background:#0b0b0a;padding:0;overflow:hidden}
+.strip{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip div{flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:flex;align-items:center;justify-content:center;padding:56px 0 40px}
+.strip img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+#photo button{position:absolute;width:44px;height:44px;border:0;border-radius:50%;background:rgba(60,60,58,.7);color:#fff;display:flex;align-items:center;justify-content:center}
+#photo .x{top:12px;right:12px}
+#photo .prev,#photo .next{top:50%;margin-top:-22px}
+#photo .prev{left:14px}#photo .next{right:14px}
+#photo .nth{position:absolute;top:22px;left:0;right:0;text-align:center;color:#fff;font-size:14px;font-weight:700;pointer-events:none}
+
+.footer{background:var(--dark);color:rgba(255,255,255,.5);text-align:center;padding:28px 24px;font-size:13px;line-height:1.7;margin-top:auto}
+.footer a{color:rgba(255,255,255,.7);font-weight:700}.footer a:hover{color:var(--orange)}
+
+@media(min-width:600px){
+  #sheet{inset:0;margin:auto;width:430px;height:fit-content;border-radius:20px;padding:24px}
+}
+@media(max-width:1100px){.nav{padding:0 24px}.nav-links{gap:26px}}
+@media(max-width:1000px){
+  .cols{grid-template-columns:minmax(0,660px)}
+  .side{display:none}
+  .nav-cta{display:none}
+}
+@media(max-width:768px){
+  .nav-links{display:none}
+  .nav{height:60px;padding:0 16px}
+  .nav-right{gap:16px}
+  .cols{padding:0 0 30px;display:block}
+  .intro{padding:16px 16px 0;margin-bottom:12px}
+  .intro h1{font-size:24px}.intro p{font-size:14px}
+  .intro .btn{display:none}
+  .chips{padding:0 16px;margin-bottom:12px}
+  .mine-more{padding:0 16px}
+  .post{border-width:1px 0 0;border-radius:0;box-shadow:none;margin:0;padding:14px 16px}
+  #posts .post:last-child,#view .post{border-bottom-width:1px}
+  #view{padding:12px 0 0}
+  #view>.back,#view>h1,#view>.lead{margin-left:16px;margin-right:16px}
+  #view .card{border-width:1px 0;border-radius:0;box-shadow:none;padding:18px 16px}
+  #view .rows{padding:0}.row{padding:14px 16px}
+  #view .rows{border-bottom:0}
+  h1{font-size:24px}
+  .coms{background:#fff;padding:14px 0 10px}
+  .coms>.say,.coms>.btn{margin-left:16px;margin-right:16px}
+  .coms>.btn{width:calc(100% - 32px)}
+  .com{padding:10px 16px;border-radius:0}.com.sub{padding-left:60px}
+  .tail{padding:18px 16px}
+  .tail:empty{padding:0}
+  .listing .footer{padding-bottom:86px}
+  .fab{display:inline-flex;align-items:center;gap:8px;position:fixed;right:16px;bottom:calc(var(--pp-tab-h,0px) + 16px + env(safe-area-inset-bottom));z-index:90;height:50px;padding:0 20px;border:0;border-radius:25px;background:var(--orange);color:#fff;font-size:15px;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.22)}
+  #photo .prev,#photo .next{display:none}
+}
+@media(max-width:420px){.nav{padding:0 12px}}
+</style>
+</head>
+<body>
+<svg hidden><defs>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-3 8.5-3 8.5h18s-3-2-3-8.5M13.7 20.5a2 2 0 0 1-3.4 0"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.4 2.9-5.8 6.5-5.8s6.5 2.4 6.5 5.8M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.7c2.1.8 3.5 2.8 3.5 5.3"/></symbol>
+<symbol id="i-paw" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><ellipse cx="5.4" cy="11" rx="2.1" ry="2.7"/><ellipse cx="9.4" cy="6.4" rx="2.2" ry="2.9"/><ellipse cx="14.6" cy="6.4" rx="2.2" ry="2.9"/><ellipse cx="18.6" cy="11" rx="2.1" ry="2.7"/><path d="M12 11.5c-3 0-5.8 3.4-5.8 6 0 1.8 1.3 2.8 3 2.8 1.1 0 1.8-.5 2.8-.5s1.700.5 2.8.5c1.700 0 3-1 3-2.800 0-2.600-2.800-6-5.800-6z"/></g></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.500-4.600-9.200-9.300C1.700 7.600 3.800 4.500 7 4.500c2 0 3.600 1.100 5 3 1.400-1.900 3-3 5-3 3.200 0 5.300 3.100 4.200 6.200C19.500 15.400 12 20 12 20Z"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="19" cy="12" r="1.900"/></g></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.200 2"/></symbol>
+<symbol id="i-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.600 5.200A9.800 9.800 0 0 1 12 5c6 0 9.500 7 9.500 7a16 16 0 0 1-2.800 3.700M6.500 6.600C4 8.300 2.500 12 2.500 12S6 19 12 19c1.700 0 3.200-.5 4.500-1.300M9.900 9.900a3 3 0 0 0 4.200 4.200"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M18.400 3.600a2 2 0 0 1 2.900 2.900L13 14.800l-3.800.900.900-3.800z"/></symbol>
+<symbol id="i-pics" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.800"/><path d="m4 18 5-4 3 2.500 4.500-4.500 4 4"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+<symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.700 5.700 12.600 12.600"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0"/></symbol>
+<symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M3 3l18 18M8 8a6 6 0 0 0-1 .100A5 5 0 0 0 7 19h11M10.500 6.200A6.500 6.500 0 0 1 18 11.500a4 4 0 0 1 2.700 6"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m14.500 5-7 7 7 7"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m9.500 5 7 7-7 7"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 3 10.500l7 3.500 3.500 7zM21 3 10 14"/></symbol>
+</defs></svg>
+
+<nav class="nav">
+  <a class="nav-logo" href="/"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Home</a>
+    <a class="nav-link" href="/shop.html">Shop</a>
+    <a class="nav-link" href="/pets.html">Pets</a>
+    <a class="nav-link on" href="/community.html">Community</a>
+    <a class="nav-link" href="/blog.html">Blog</a>
+  </div>
+  <div class="nav-right">
+    <a class="nav-ico" href="/community.html?view=activity" data-go data-pp-community aria-label="Your activity"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bell"/></svg><span class="cnt" data-pp-community-count>0</span></a>
+    <a class="nav-ico" href="/messages.html" data-pp-inbox aria-label="Messages"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chat"/></svg><span class="cnt" data-pp-inbox-count>0</span></a>
+    <button type="button" class="nav-ico" data-pp-account aria-label="Sign in"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-user"/></svg></button>
+    <a class="nav-cta" href="/contact.html">Contact Us</a>
+  </div>
+</nav>
+
+<main class="cols">
+  <div>
+    <div id="feed">
+      <div class="intro">
+        <div>
+          <h1 tabindex="-1">Community</h1>
+          <p>Ask about pet care, find lost pets and show yours off. <a class="lnk" href="/community.html?view=rules" data-go>Community rules</a></p>
+        </div>
+        <button type="button" class="btn" data-do="write"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-pen"/></svg>New post</button>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Topics"></div>
+      <div class="mine-more" id="mineMore" hidden><a class="lnk" href="/community.html?view=blocked" data-go>Blocked people</a></div>
+      <div id="posts"><div class="spin" role="status" aria-label="Loading"></div></div>
+      <div class="tail" id="tail"></div>
+      <noscript><div class="empty">Turn on JavaScript in your browser to read the community.</div></noscript>
+      <button type="button" class="fab" data-do="write"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-pen"/></svg>New post</button>
+    </div>
+    <div id="view" hidden></div>
+  </div>
+  <aside class="side card" id="side"></aside>
+</main>
+
+<footer class="footer">
+  <a href="/">PuppyPlace.ng</a> · Nigeria's Pet Marketplace<br/>Advice here is from other pet owners. If your pet is sick, a vet comes first.<br/><a href="/pets.html">Pets</a> · <a href="/sell-my-dog.html">Sell your dog</a> · <a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/faq.html">FAQs</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
+  <div data-pp-socials class="pp-soc-center"></div>
+</footer>
+
+<dialog id="sheet" aria-labelledby="sheetT"></dialog>
+<dialog id="photo" aria-label="Photos"></dialog>
+
+<script src="/pp-auth.js" defer></script><script src="/pp-account.js" defer></script><script src="/pp-inbox.js" defer></script>
+<script type="module">
+/* The community: the same posts, rules and approval as in the PuppyPlace Pets
+ * app (docs/community.md). It is all on this page, and every view has an address:
+ *   /community.html            what people post (?topic=care, or ?mine=1 for my own)
+ *   ?post=<id>&comment=<id>    one post, and the comment to go straight to
+ *   ?view=new                  write one
+ *   ?view=activity, ?view=blocked and ?view=rules
+ */
+const { api, esc } = window.ppAuth;
+const $ = (s, el = document) => el.querySelector(s);
+const PAGE = '/community.html';
+const MINE = 'mine';
+const MAX_PHOTOS = 4;
+const OLD = 5 * 60e3; // the list loads again when somebody comes back after this long
+
+const RULES = [
+  ['Be kind', 'No insults, threats, hate or bullying.'],
+  ['No selling', 'To sell or rehome a pet, use the <a href="/sell-my-dog.html">Sell page</a>, where every listing is checked first.'],
+  ['Stay private', "Don't share phone numbers, addresses or other people's details."],
+  ['No cruelty', 'No fighting dogs, no harm to animals, no violent or sexual words or photos.'],
+  ['See a vet', 'Advice here is from other pet owners. If your pet is sick, a vet comes first.'],
+];
+const REASONS = ['Spam or selling', 'Rude or abusive', 'Harmful advice or cruelty to animals', 'Nudity or violence', 'Something else'];
+const ANY_POST = 'Ask a question, or show off your pet.';
+const HINTS = { // what helps people answer, by topic
+  care: "What's happening, and since when? Say your pet's breed and age too.",
+  breeds: 'Which breed, and what would you like to know? Say a little about your home.',
+  lost: 'What does the pet look like? Where and when was it last seen, or found?',
+  show: 'Who is this? Tell us about your pet.',
+};
+// [circle, letter]: the server picks which, so a person keeps their colour.
+const TINTS = [['#fde3d8', '#b8431a'], ['#d9efe1', '#1c6e3f'], ['#dde8fb', '#2a59a8'], ['#eee0f7', '#75389a'], ['#fbeecb', '#7d5a00'], ['#d6f0f2', '#0f6a73']];
+
+const posts = new Map(); // every post seen, by id
+let topics = [];
+let me; // who is signed in, or null; undefined until that is known
+
+/* ── PIECES ── */
+const icon = (name, size = 20) => `<svg width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const postUrl = (id, comment) => `${PAGE}?post=${id}${comment ? `&comment=${comment}` : ''}`;
+const feedUrl = (show) => PAGE + (show === MINE ? '?mine=1' : show ? `?topic=${show}` : '');
+const SPIN = '<div class="spin" role="status" aria-label="Loading"></div>';
+const RETRY = '<button type="button" class="btn" data-do="retry">Try again</button>';
+const empty = (ic, title, text = '', more = '') => `<div class="empty">${icon(ic, 44)}<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${more}</div>`;
+const badge = (label) => `<span class="badge">${label}</span>`;
+
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  const words = s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : s < 86400 * 30 ? `${Math.floor(s / 86400)}d ago`
+    : new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `<time datetime="${esc(iso)}">${words}</time>`;
+}
+
+function avatar(w) {
+  if (w.team) return `<span class="av" style="background:var(--orange);color:#fff" aria-hidden="true">${icon('paw')}</span>`;
+  const [bg, fg] = TINTS[w.tint ?? 0] || TINTS[0];
+  return `<span class="av" style="background:${bg};color:${fg}" aria-hidden="true">${esc([...(w.name || '?')][0].toUpperCase())}</span>`;
+}
+
+// On somebody's own post or comment, while nobody else sees it.
+const waits = (x) => (x.status === 'published' ? '' : `<div class="waits">${x.status === 'held' ? `${icon('clock', 16)}Waiting for approval. Only you can see it.` : `${icon('off', 16)}Taken down. Only you can see it.`}</div>`);
+
+const dots = (x, kind) => (x.team ? '' : `<button type="button" class="dots" data-do="menu" aria-haspopup="dialog" aria-label="${x.mine ? `Your ${kind}: options` : `Options for ${esc(x.name)}'s ${kind}`}">${icon('dots')}</button>`);
+
+const pics = (list) => (!list.length ? '' : `<div class="pics n${list.length}">${list.map((u, i) =>
+  `<button type="button" class="pic" data-do="photo" data-at="${i}" aria-label="Photo ${i + 1} of ${list.length}: open"><img src="${esc(u)}?w=${list.length === 1 ? 800 : 400}" alt="" loading="lazy"/></button>`).join('')}</div>`);
+
+// `full`: on its own, with all of the text.
+function card(p, full) {
+  const topic = topics.find((t) => t.slug === p.topic);
+  const said = `${icon('chat')}<span>${p.comments || (full ? 'No comments yet' : 'Comment')}</span>`;
+  return `<article class="post" data-post="${p.id}">
+    <div class="who">${avatar(p)}
+      <div class="who-t"><div class="names"><b>${esc(p.name)}</b>${p.team ? badge('Team') : ''}</div><span class="meta">${topic ? `${topic.emoji} ${esc(topic.name)} · ` : ''}${ago(p.at)}</span></div>
+      ${dots(p, 'post')}</div>
+    ${waits(p)}
+    ${full ? `<p class="txt">${esc(p.body)}</p>` : `<a class="txt cut" href="${postUrl(p.id)}" data-go>${esc(p.body)}</a>`}
+    ${pics(p.photos)}
+    ${p.status !== 'published' ? '' : `<div class="acts">
+      <button type="button" class="act like${p.liked ? ' on' : ''}" data-do="like" aria-pressed="${p.liked}" aria-label="Like, ${count(p.likes, 'like')}">${icon('heart', 22)}<span>${p.likes || 'Like'}</span></button>
+      ${full ? `<span class="act said">${said}</span>` : `<a class="act said" href="${postUrl(p.id)}" data-go aria-label="${count(p.comments, 'comment')}, open">${said}</a>`}</div>`}
+  </article>`;
+}
+
+// New counts on a post, wherever it shows.
+function change(id, what) {
+  const p = posts.get(id);
+  if (!p) return;
+  Object.assign(p, what);
+  document.querySelectorAll(`[data-post="${id}"]`).forEach((el) => {
+    const like = $('.like', el), said = $('.said', el);
+    if (!like) return;
+    like.classList.toggle('on', p.liked);
+    like.setAttribute('aria-pressed', p.liked);
+    like.setAttribute('aria-label', `Like, ${count(p.likes, 'like')}`);
+    $('span', like).textContent = p.likes || 'Like';
+    if (said.tagName === 'A') said.setAttribute('aria-label', `${count(p.comments, 'comment')}, open`);
+    $('span', said).textContent = p.comments || (said.tagName === 'A' ? 'Comment' : 'No comments yet');
+  });
+}
+
+function drop(id) {
+  posts.delete(id);
+  feed.ids = feed.ids.filter((x) => x !== id);
+  $(`#posts [data-post="${id}"]`)?.remove();
+  if (feed.ok && !feed.ids.length) paintFeed();
+}
+
+const rulesList = () => `<ul class="rules">${RULES.map(([t, x]) => `<li>${icon('paw', 18)}<span><b>${t}.</b> ${x}</span></li>`).join('')}</ul>
+  <p>We take down what breaks the rules, and people who keep breaking them can no longer post. See something wrong? Tap the three dots on it to report it.</p>`;
+
+/* ── WHO IS SIGNED IN (pp-account.js, pp-auth.js) ── */
+function setMe(account) {
+  const before = me;
+  me = account || null;
+  if (before === undefined) return paintChips();
+  if (before?.phone !== me?.phone) { feed.ok = false; loading = route(true); } // other likes, other people hidden
+}
+
+// Opens the sign-in box. True once somebody is signed in, and the view has loaded again for them.
+async function signIn(why) {
+  await closeBox();
+  const account = await window.ppAuth.login({ title: 'Join the community', why });
+  if (!account) return false;
+  setMe(account);
+  window.ppAccount?.refresh();
+  window.ppCounts?.load();
+  await loading;
+  return true;
+}
+const signInBox = (ic, title, text, why) => empty(ic, title, text, `<button type="button" class="btn" data-do="signin" data-why="${esc(why)}">Sign in with WhatsApp</button>`);
+
+/* ── WHERE WE ARE ── */
+history.scrollRestoration = 'manual';
+const view = $('#view');
+let loading = null; // what the view on the screen asked for
+let turn = 0; // goes up with every view, so a late answer is dropped
+
+function go(href, replace) {
+  const n = history.state?.n || 0;
+  if (replace) history.replaceState({ n }, '', href);
+  else history.pushState({ n: n + 1 }, '', href);
+  loading = route();
+}
+
+// A topic from an address, or '' (everything) when there is no such topic.
+const known = (topic) => (topic && (!topics.length || topics.some((t) => t.slug === topic)) ? topic : '');
+
+// `stay`: the same view again, for somebody who just signed in or out.
+function route(stay) {
+  const q = new URLSearchParams(location.search);
+  const name = q.get('view');
+  const show = q.get('mine') ? MINE : known(q.get('topic'));
+  const list = !q.get('post') && !VIEWS[name];
+  turn++;
+  if (list && !view.hidden) { view.hidden = true; view.innerHTML = ''; $('#feed').hidden = false; }
+  if (!list && view.hidden) { feed.y = scrollY; $('#feed').hidden = true; view.hidden = false; }
+  document.body.classList.toggle('listing', list); // the floating button is there
+  if (list) return showFeed(show);
+  if (!stay) scrollTo(0, 0);
+  return q.get('post') ? showPost(q.get('post'), q.get('comment'), stay) : VIEWS[name](stay);
+}
+
+// The page's title and what the view shows.
+function paint(title, html) {
+  document.title = `${title} | PuppyPlace Community`;
+  const typing = view.contains(document.activeElement);
+  view.innerHTML = html;
+  if (!typing) $('h1', view)?.focus({ preventScroll: true });
+}
+const back = () => (history.state?.n ? `<button type="button" class="back" data-do="back">${icon('left', 18)}Back</button>` : `<a class="back" href="${PAGE}" data-go>${icon('left', 18)}All posts</a>`);
+
+/* ── THE LIST ── */
+const feed = { show: null, ids: [], next: null, ok: false, y: 0, at: 0, turn: 0 };
+
+function paintChips() {
+  const chip = (show, label) => `<a class="chip${feed.show === show ? ' on' : ''}" href="${feedUrl(show)}" data-go${feed.show === show ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
+  const bar = $('#chips');
+  bar.innerHTML = !topics.length ? '' : chip('', 'All') + topics.map((t) => chip(t.slug, `${t.emoji} ${t.name}`)).join('') + (me ? chip(MINE, 'My posts') : '');
+  const on = $('.on', bar);
+  if (on) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
+  $('#mineMore').hidden = !me || feed.show !== MINE;
+}
+
+function paintFeed(error) {
+  const topic = topics.find((t) => t.slug === feed.show);
+  $('#posts').innerHTML = feed.ids.length ? feed.ids.map((id) => card(posts.get(id))).join('')
+    : error ? empty('cloud', "Couldn't load the community", error, RETRY)
+    : feed.show === MINE ? empty('people', "You haven't posted yet", 'Ask a question or show off your pet.')
+    : empty('people', 'Nothing here yet', topic ? `Be the first to post in ${topic.name}.` : 'Be the first to post.');
+  paintTail();
+}
+const paintTail = (error) => { $('#tail').innerHTML = (error ? `<div class="err" role="alert">${esc(error)}</div>` : '') + (feed.next ? `<button type="button" class="btn ghost" data-do="more">${error ? 'Try again' : 'Show more'}</button>` : ''); };
+
+function showFeed(show) {
+  document.title = 'Pet Community in Nigeria: Pet Care, Lost Pets & Photos | PuppyPlace';
+  if (feed.ok && feed.show === show) { scrollTo(0, feed.y); paintChips(); return null; }
+  if (feed.show !== show) scrollTo(0, 0);
+  Object.assign(feed, { show, ids: [], next: null, ok: false, y: 0 });
+  paintChips();
+  $('#posts').innerHTML = SPIN;
+  $('#tail').innerHTML = '';
+  return loadFeed();
+}
+
+async function loadFeed(more) {
+  const mine = ++feed.turn; // another topic may be chosen meanwhile
+  const q = new URLSearchParams(feed.show === MINE ? { mine: 1 } : feed.show ? { topic: feed.show } : {});
+  if (more) q.set('before', feed.next);
+  try {
+    const r = await api(`/api/community/posts?${q}`);
+    if (mine !== feed.turn) return;
+    topics = r.topics;
+    if (feed.show !== MINE) feed.show = known(feed.show);
+    const fresh = r.posts.filter((p) => !more || !feed.ids.includes(p.id));
+    fresh.forEach((p) => posts.set(p.id, p));
+    feed.next = r.next;
+    if (more) {
+      feed.ids.push(...fresh.map((p) => p.id));
+      $('#posts').insertAdjacentHTML('beforeend', fresh.map((p) => card(p)).join(''));
+      return paintTail();
+    }
+    Object.assign(feed, { ids: fresh.map((p) => p.id), ok: true, at: Date.now() });
+    paintChips();
+    if (r.ready) paintFeed();
+    else $('#posts').innerHTML = empty('people', 'The community is opening soon', 'A place to ask about pet care, find lost pets and show yours off. Check back soon.');
+  } catch (e) {
+    if (mine !== feed.turn) return;
+    if (e.data?.login) $('#posts').innerHTML = signInBox('people', 'Your posts', 'Sign in to see what you posted.', 'Sign in to see your posts.');
+    else more ? paintTail(e.message) : paintFeed(e.message);
+  }
+}
+
+// Back after a while: what's new, unless they had scrolled further down.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && view.hidden && feed.ok && Date.now() - feed.at > OLD && scrollY < 300 && feed.ids.length <= 20) loadFeed();
+});
+
+/* ── ONE POST ── */
+const open = { id: null, comments: null, error: '', gone: false, focus: null, reply: null };
+const typed = new Map(); // comments being written, by what they answer (a post or a comment)
+
+// Oldest first, each comment followed by all the answers under it.
+function arrange(comments) {
+  const byId = new Map(comments.map((c) => [c.id, c]));
+  const under = new Map(), tops = [];
+  for (const c of comments) {
+    let top = c;
+    while (byId.has(top.parent_id)) top = byId.get(top.parent_id);
+    if (top === c) tops.push(c);
+    else under.set(top.id, [...(under.get(top.id) || []), c]);
+  }
+  return tops.flatMap((c) => [c, ...(under.get(c.id) || []).map((r) => ({ ...r, sub: true, to: r.parent_id === c.id ? null : byId.get(r.parent_id)?.name }))]);
+}
+
+const sayForm = (key, what) => `<form class="say" data-say="${key}"><textarea rows="1" maxlength="1000" placeholder="${esc(what)}" aria-label="${esc(what)}" enterkeyhint="enter"></textarea><button class="send" aria-label="Send">${icon('send')}</button><div class="err" role="alert"></div></form>`;
+
+const comment = (c, live) => `<div class="com${c.sub ? ' sub' : ''}${c.id === open.focus ? ' new' : ''}" data-comment="${c.id}">${avatar(c)}
+  <div class="com-b"><div class="names"><b>${esc(c.name)}</b>${c.team ? badge('Team') : c.op ? badge('Posted this') : ''}<span class="meta">${ago(c.at)}</span></div>
+    <p class="txt">${c.to ? `<b class="to">${esc(c.to)}</b> ` : ''}${esc(c.body)}</p>${waits(c)}
+    ${live && c.status === 'published' ? (open.reply === c.id ? sayForm(c.id, `Reply to ${c.name}`) : `<button type="button" class="lnk" data-do="reply" aria-label="Reply to ${esc(c.name)}">Reply</button>`) : ''}
+  </div>${dots(c, 'comment')}</div>`;
+
+function showPost(id, focus, stay) {
+  if (!stay || open.id !== id) Object.assign(open, { id, comments: null, error: '', gone: false, focus, reply: null });
+  paintPost();
+  return loadPost();
+}
+
+function paintPost() {
+  const p = posts.get(open.id);
+  if (!p || open.gone) {
+    return paint('Post', back() + (open.gone ? empty('people', 'This post is gone', 'It was deleted or taken down.', `<a class="btn" href="${PAGE}" data-go>All posts</a>`)
+      : open.error ? empty('cloud', "Couldn't open this post", open.error, RETRY) : SPIN));
+  }
+  const start = p.body.replace(/\s+/g, ' ');
+  paint(`${p.name}: ${start.length > 60 ? `${start.slice(0, 59).trimEnd()}…` : start}`, `${back()}<h1 class="sr" tabindex="-1">${esc(p.name)}'s post</h1>${card(p, true)}<section class="coms" id="coms" aria-label="Comments"></section>`);
+  paintComments();
+}
+
+function paintComments() {
+  const p = posts.get(open.id), box = $('#coms');
+  if (!p || !box) return;
+  const live = p.status === 'published';
+  const list = arrange(open.comments || []);
+  box.innerHTML = (!live ? '' : me === null ? '<button type="button" class="btn wide" data-do="signin" data-why="Sign in to comment.">Sign in to comment</button>' : sayForm(p.id, 'Write a comment'))
+    + (open.comments ? (list.length ? list.map((c) => comment(c, live)).join('') : live ? '<p class="none">No comments yet. Know something that helps? Say it here.</p>' : '')
+      : open.error ? empty('cloud', "Couldn't load the comments", open.error, RETRY) : SPIN);
+  box.hidden = !live && !list.length;
+  box.querySelectorAll('.say').forEach((f) => { $('textarea', f).value = typed.get(f.dataset.say) || ''; fit(f); });
+}
+
+async function loadPost() {
+  const mine = turn, { id } = open;
+  try {
+    const r = await api(`/api/community/post?id=${encodeURIComponent(id)}`);
+    if (mine !== turn) return;
+    const known = posts.has(id);
+    topics = r.topics;
+    if (known) change(id, r.post); else posts.set(id, r.post);
+    Object.assign(open, { comments: r.comments, error: '' });
+    known ? paintComments() : paintPost();
+    if (open.focus) $(`[data-comment="${CSS.escape(open.focus)}"]`)?.scrollIntoView({ block: 'center' });
+  } catch (e) {
+    if (mine !== turn) return;
+    open.error = e.message;
+    if (e.status === 404) { drop(id); open.gone = true; }
+    paintPost();
+  }
+}
+
+// The box grows with what is typed, and the button waits for something to send.
+function fit(form) {
+  const t = $('textarea', form);
+  t.style.height = 'auto';
+  t.style.height = `${Math.min(t.scrollHeight + 3, 190)}px`;
+  $('.send', form).disabled = form.classList.contains('busy') || !t.value.trim();
+}
+
+async function sendComment(key) {
+  const form = () => $(`[data-say="${key}"]`);
+  const tell = (busy, error = '') => { const f = form(); if (f) { f.classList.toggle('busy', busy); $('.err', f).textContent = error; fit(f); } };
+  const body = (typed.get(key) || '').trim();
+  if (!body || form().classList.contains('busy')) return;
+  const { id } = open;
+  tell(true);
+  try {
+    const r = await write('comment', { post_id: id, ...(key !== id && { parent_id: key }), body });
+    if (!r) return tell(false);
+    typed.delete(key);
+    if (!r.held) change(id, { comments: posts.get(id).comments + 1 });
+    if (open.id === id) {
+      Object.assign(open, { comments: [...(open.comments || []).filter((c) => c.id !== r.comment.id), r.comment], reply: null, focus: r.comment.id });
+      paintComments();
+      $(`[data-comment="${r.comment.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    if (r.held) ask({ title: 'Waiting for approval', text: heldText('comment', r.why) });
+  } catch (e) {
+    tell(false, e.message);
+  }
+}
+
+/* ── WRITING ── */
+const heldText = (kind, why) => `PuppyPlace will look at your ${kind} before it shows${why ? `, because ${why}` : ''}. You'll see it in your activity when it's live.`;
+
+// Sends a post or comment, with the sign-in and (the first time) the rules in
+// between. Gives the server's answer, or null when they changed their mind.
+async function write(kind, body) {
+  const path = `/api/community/${kind}`;
+  try {
+    return await api(path, body);
+  } catch (e) {
+    if (e.data?.login) return (await signIn(kind === 'post' ? 'Sign in to post in the community.' : 'Sign in to comment.')) ? write(kind, body) : null;
+    if (e.data?.rules) return agree(kind, (name) => api(path, { ...body, agreed: true, name }));
+    throw e;
+  }
+}
+
+// The rules, before somebody's first post or comment, and their first name if the account has none.
+function agree(kind, send) {
+  const name = (me?.name || '').split(' ')[0];
+  return new Promise((done) => {
+    let answer = null;
+    sheet.innerHTML = `<h2 id="sheetT">Before your first ${kind}</h2>${rulesList()}
+      ${name ? '' : '<label class="lab" for="first">Your first name</label><input class="fld" id="first" maxlength="40" autocomplete="given-name" placeholder="Ade"/>'}
+      <p class="note">${name ? `Your first name, ${esc(name)}, shows` : 'Your first name shows'} on what you write. Your number never does.</p>
+      <div class="err" role="alert"></div>
+      <button type="button" class="btn wide" data-yes>Agree and send ${kind}</button><button type="button" class="btn ghost wide" data-no>Not now</button>`;
+    const yes = $('[data-yes]', sheet), field = $('#first', sheet), err = $('.err', sheet);
+    $('[data-no]', sheet).onclick = closeBox;
+    yes.onclick = async () => {
+      if (field && !field.value.trim()) { err.textContent = 'Enter your first name.'; return field.focus(); }
+      yes.disabled = true; err.textContent = '';
+      try {
+        answer = await send(field?.value.trim());
+        if (field) window.ppAccount?.refresh().then((s) => { if (s?.account) me = s.account; });
+        closeBox();
+      } catch (e) { err.textContent = e.message; yes.disabled = false; }
+    };
+    openBox(sheet, () => done(answer));
+  });
+}
+
+// The post being written. The words survive a reload; the photos as long as the page is open.
+const draft = { topic: '', body: '', photos: [] };
+try { const d = JSON.parse(sessionStorage.getItem('pp_post')); if (d) Object.assign(draft, { topic: String(d.topic || ''), body: String(d.body || '') }); } catch { /* none */ }
+const saveDraft = () => { try { sessionStorage.setItem('pp_post', JSON.stringify({ topic: draft.topic, body: draft.body })); } catch { /* private mode */ } };
+
+async function showNew() {
+  if (!topics.length) { // opened by its address
+    paint('New post', back() + SPIN);
+    const mine = turn;
+    try { ({ topics } = await api('/api/community/posts')); } catch (e) { return mine === turn && paint('New post', back() + empty('cloud', "Couldn't load the community", e.message, RETRY)); }
+    if (mine !== turn) return;
+  }
+  paint('New post', `${back()}<h1 tabindex="-1" style="margin-bottom:14px">New post</h1><form class="card write" id="write">
+    <span class="lab" id="topicL">Topic</span>
+    <div class="chips wrap" role="group" aria-labelledby="topicL" style="margin:0;padding:0">${topics.map((t) => `<button type="button" class="chip" data-do="topic" data-topic="${t.slug}">${t.emoji} ${esc(t.name)}</button>`).join('')}</div>
+    <label class="lab" for="body">Your post</label>
+    <textarea class="fld" id="body" maxlength="3000"></textarea>
+    <p class="hint">A post with a phone number or a link waits until PuppyPlace has approved it.</p>
+    <span class="lab" id="photosL"></span><div class="tiles" id="tiles"></div>
+    <div class="err" role="alert"></div>
+    <button class="btn wide">Post</button>
+    <p class="note">Everybody can read it, with your first name. Your number never shows.</p></form>`);
+  $('#body').value = draft.body;
+  paintTopic();
+  paintTiles();
+}
+
+function paintTopic() {
+  document.querySelectorAll('#write .chip').forEach((c) => { const on = c.dataset.topic === draft.topic; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+  $('#body').placeholder = HINTS[draft.topic] || ANY_POST;
+}
+
+function paintTiles() {
+  if (!$('#tiles')) return;
+  $('#photosL').textContent = `Photos (${draft.photos.length}/${MAX_PHOTOS})`;
+  $('#tiles').innerHTML = draft.photos.map((src, i) => `<div class="tile"><img src="${src}" alt="Photo ${i + 1}"/><button type="button" data-do="unphoto" data-at="${i}" aria-label="Remove photo ${i + 1}">${icon('x', 16)}</button></div>`).join('')
+    + (draft.photos.length < MAX_PHOTOS ? `<label class="tile add">${icon('pics', 26)}Add photos<input class="sr" type="file" accept="image/*" multiple id="files"/></label>` : '');
+}
+
+// Made small before it is sent: 1,280 pixels at the most, about 0.3 MB, and without the place it was taken.
+function shrink(file) {
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; // under a see-through picture
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('unreadable')); };
+    img.src = url;
+  });
+}
+
+const writeError = (text) => { const el = $('#write .err'); if (el) el.textContent = text; };
+
+async function addPhotos(files) {
+  const room = MAX_PHOTOS - draft.photos.length;
+  writeError(files.length > room ? `You can add up to ${MAX_PHOTOS} photos.` : '');
+  for (const f of files.slice(0, room)) {
+    try { draft.photos.push(await shrink(f)); } catch { writeError("That photo couldn't be read. Try another one."); }
+    paintTiles();
+  }
+}
+
+async function sendPost() {
+  const button = $('#write .btn');
+  if (button.disabled) return;
+  if (!draft.topic) return writeError('Choose a topic first.');
+  if (draft.body.trim().length < 2) return writeError('Write something first.');
+  writeError('');
+  button.disabled = true;
+  button.textContent = 'One moment…';
+  try {
+    const r = await write('post', { topic: draft.topic, body: draft.body, photos: draft.photos });
+    if (!r) return;
+    Object.assign(draft, { topic: '', body: '', photos: [] });
+    saveDraft();
+    feed.ok = false; // so the list has it
+    if (!r.held) return go(PAGE, true);
+    paint('Waiting for approval', empty('clock', 'Thank you! Your post is waiting for approval', heldText('post', r.why), `<a class="btn" href="${PAGE}" data-go>Done</a>`));
+    scrollTo(0, 0);
+  } catch (e) {
+    writeError(e.message);
+  } finally {
+    const b = $('#write .btn');
+    if (b) { b.disabled = false; b.textContent = 'Post'; }
+  }
+}
+
+/* ── ACTIVITY, BLOCKED PEOPLE, RULES ── */
+// A list only its owner sees: loading, sign in first, an error, or the list.
+async function showList({ title, load, html, signIn: [ic, text, why] }) {
+  const top = `${back()}<h1 tabindex="-1" style="margin-bottom:14px">${title}</h1>`;
+  const mine = turn;
+  paint(title, top + SPIN);
+  try {
+    const r = await load();
+    if (mine === turn) paint(title, top + html(r));
+  } catch (e) {
+    if (mine === turn) paint(title, top + (e.data?.login ? signInBox(ic, title, text, why) : empty('cloud', "Couldn't load this", e.message, RETRY)));
+  }
+}
+
+let fresh = new Set(); // still marked as new on coming back from one of them
+const showActivity = () => showList({
+  title: 'Your activity',
+  signIn: ['bell', 'Sign in to see who answered you.', 'Sign in to see your activity.'],
+  load: async () => {
+    const { notices } = await api('/api/community/activity'); // the server marks them seen
+    window.ppCounts?.set('community', 0);
+    fresh = new Set([...fresh, ...notices.filter((n) => n.new).map((n) => n.id)]);
+    return notices;
+  },
+  html: (notices) => (!notices.length ? empty('bell', 'Nothing yet', 'When somebody comments on your post or replies to you, it shows here.')
+    : `<div class="card rows">${notices.map((n) => `<a class="row${fresh.has(n.id) ? ' new' : ''}" href="${postUrl(n.post_id, n.comment_id)}" data-go>${n.kind === 'live' ? `<span class="av live" aria-hidden="true">${icon('ok', 22)}</span>` : avatar(n)}
+      <div>${n.kind === 'live' ? `<b>Your ${n.comment_id ? 'comment' : 'post'} is live</b>` : `<b>${esc(n.name)}</b> ${n.kind === 'reply' ? 'replied to your comment' : 'commented on your post'}`}<p>${esc(n.text)}</p><span class="meta">${ago(n.at)}</span></div></a>`).join('')}</div>`),
+});
+
+const showBlocked = () => showList({
+  title: 'Blocked people',
+  signIn: ['ban', 'Sign in to see who you blocked.', 'Sign in to see who you blocked.'],
+  load: async () => (await api('/api/community/blocks')).blocks,
+  html: (list) => (!list.length ? empty('ban', 'Nobody', 'To block somebody in the community, tap the three dots on their post or comment.')
+    : `<div class="card rows">${list.map((b) => `<div class="row"><div><b>${esc(b.name)}</b><br/><span class="meta">Blocked ${ago(b.at)}</span></div><button type="button" class="btn ghost" data-do="unblock" data-id="${esc(b.id)}" aria-label="Unblock ${esc(b.name)}">Unblock</button></div>`).join('')}</div><div class="err" role="alert"></div>`),
+});
+
+const showRules = () => paint('Community rules', `${back()}<h1 tabindex="-1" style="margin-bottom:14px">Community rules</h1><div class="card">${rulesList()}</div>`);
+
+const VIEWS = { new: showNew, activity: showActivity, blocked: showBlocked, rules: showRules };
+
+/* ── BOXES OVER THE PAGE: options and questions, and the photos. Back closes them. ── */
+const sheet = $('#sheet'), photo = $('#photo');
+let box = null; // { el, closed }
+
+function openBox(el, closed) {
+  if (box) { box.closed?.(); box.closed = closed; return; } // the sheet shows something else now
+  box = { el, closed };
+  el.showModal ? el.showModal() : el.setAttribute('open', '');
+  document.documentElement.classList.add('boxed');
+  history.pushState({ ...history.state, box: true }, '');
+}
+function closeBox() {
+  if (!box) return Promise.resolve();
+  return new Promise((ok) => { const { closed } = box; box.closed = () => { closed?.(); ok(); }; history.back(); });
+}
+addEventListener('popstate', () => {
+  if (!box) { loading = route(); return; }
+  const { el, closed } = box;
+  box = null;
+  el.close ? el.close() : el.removeAttribute('open');
+  document.documentElement.classList.remove('boxed');
+  closed?.();
+});
+for (const el of [sheet, photo]) {
+  el.addEventListener('cancel', (e) => { e.preventDefault(); closeBox(); }); // the Escape key
+  el.addEventListener('click', (e) => { if (e.target === el) closeBox(); });
+}
+
+// A question or a message. Each item: { label, icon, danger, run }; without `run` it closes the box.
+function ask({ title, text, items = [{ label: 'OK' }] }, closed) {
+  sheet.innerHTML = `<h2 id="sheetT">${esc(title)}</h2>${text ? `<p class="txt0">${esc(text)}</p>` : ''}<div class="opts">${items.map((x) => `<button type="button" class="opt${x.danger ? ' danger' : ''}">${x.icon ? icon(x.icon, 19) : ''}${esc(x.label)}</button>`).join('')}</div>`;
+  sheet.querySelectorAll('.opt').forEach((b, i) => { b.onclick = items[i].run || closeBox; });
+  openBox(sheet, closed);
+}
+
+// The three dots: report and block, or delete your own.
+function menu(kind, item) {
+  const target = { [`${kind}_id`]: item.id };
+  const send = async (path, body, then) => {
+    ask({ title: 'One moment…', items: [] });
+    try { await api(`/api/community/${path}`, { ...target, ...body }); } catch (e) {
+      if (e.data?.login) { if (await signIn('Sign in again to do that.')) menu(kind, item); return; }
+      return ask({ title: "That didn't work", text: e.message });
+    }
+    then();
+  };
+  // It, or everything by its writer, leaves the page.
+  const gone = () => {
+    if (kind === 'post') { drop(item.id); if (open.id === item.id && !view.hidden) return go(PAGE, true); }
+    if (!view.hidden) loading = loadPost();
+  };
+  if (item.mine) {
+    return ask({ title: `Delete your ${kind}?`, text: kind === 'post' ? 'Its photos and comments go too.' : 'Answers to it go too.', items: [
+      { label: `Delete ${kind}`, icon: 'bin', danger: true, run: () => send('delete', {}, async () => { await closeBox(); gone(); }) },
+      { label: 'Cancel' }] });
+  }
+  const block = () => send('block', {}, () => ask({ title: `You blocked ${item.name}`, text: "You won't see each other's posts and comments. To undo it, go to My posts → Blocked people." }, () => {
+    feed.ok = false;
+    if (view.hidden) loading = route(true); else gone();
+  }));
+  const askBlock = () => ask({ title: `Block ${item.name}?`, text: "You won't see each other's posts and comments. They aren't told.", items: [
+    { label: `Block ${item.name}`, icon: 'ban', danger: true, run: block }, { label: 'Cancel' }] });
+  const report = (reason) => send('report', { reason }, () => ask({ title: 'Thank you for telling us', text: 'PuppyPlace will look at it.', items: [
+    { label: `Block ${item.name} too`, icon: 'ban', run: block }, { label: 'Done' }] }));
+  const reasons = () => ask({ title: "What's wrong with it?", text: `${item.name} isn't told who reported it.`, items: [
+    ...REASONS.map((r) => ({ label: r, run: () => report(r) })), { label: 'Cancel' }] });
+  const signedIn = (why, then) => async () => (me || (await signIn(why)) ? then() : undefined);
+  ask({ title: `${item.name}'s ${kind}`, items: [
+    { label: `Report this ${kind}`, icon: 'flag', run: signedIn(`Sign in to report a ${kind}.`, reasons) },
+    { label: `Block ${item.name}`, icon: 'ban', danger: true, run: signedIn('Sign in to block somebody.', askBlock) },
+    { label: 'Cancel' }] });
+}
+
+function showPhotos(list, at) {
+  photo.innerHTML = `<div class="strip">${list.map((u, i) => `<div><img src="${esc(u)}" alt="Photo ${i + 1} of ${list.length}"/></div>`).join('')}</div>
+    <button type="button" class="x" aria-label="Close">${icon('x', 22)}</button>${list.length > 1 ? `<span class="nth"></span><button type="button" class="prev" aria-label="Previous photo">${icon('left', 22)}</button><button type="button" class="next" aria-label="Next photo">${icon('right', 22)}</button>` : ''}`;
+  openBox(photo);
+  const strip = $('.strip', photo);
+  const now = () => Math.round(strip.scrollLeft / strip.clientWidth);
+  const to = (i, smooth) => strip.scrollTo({ left: i * strip.clientWidth, behavior: smooth ? 'smooth' : 'instant' });
+  const mark = () => { const n = $('.nth', photo); if (!n) return; n.textContent = `${now() + 1} / ${list.length}`; $('.prev', photo).hidden = now() === 0; $('.next', photo).hidden = now() === list.length - 1; };
+  to(at);
+  mark();
+  strip.onscroll = mark;
+  $('.x', photo).onclick = closeBox;
+  // Beside the photo, not on it: closes, as beside the sheet.
+  strip.onclick = (e) => { if (e.target.tagName !== 'IMG') closeBox(); };
+  if (list.length > 1) { $('.prev', photo).onclick = () => to(now() - 1, true); $('.next', photo).onclick = () => to(now() + 1, true); }
+  photo.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); to(now() + d, true); } };
+}
+
+/* ── TAPS AND TYPING ── */
+const itemOf = (el) => {
+  const c = el.closest('[data-comment]');
+  return c ? ['comment', open.comments?.find((x) => x.id === c.dataset.comment)] : ['post', posts.get(el.closest('[data-post]').dataset.post)];
+};
+
+const liking = new Set();
+async function like(id) {
+  if (!me && !(await signIn('Sign in to like a post.'))) return;
+  const p = posts.get(id);
+  if (!p || liking.has(id)) return;
+  liking.add(id);
+  const before = { liked: p.liked, likes: p.likes };
+  change(id, { liked: !p.liked, likes: Math.max(0, p.likes + (p.liked ? -1 : 1)) }); // shows at once
+  try {
+    const r = await api('/api/community/like', { post_id: id, like: !before.liked });
+    change(id, { liked: r.liked, likes: r.likes ?? p.likes });
+  } catch (e) {
+    change(id, before);
+    if (e.data?.login) signIn('Sign in to like a post.');
+    else ask({ title: "That didn't work", text: e.message });
+  } finally {
+    liking.delete(id);
+  }
+}
+
+const DO = {
+  like: (b) => like(b.closest('[data-post]').dataset.post),
+  menu: (b) => { const [kind, item] = itemOf(b); if (item) menu(kind, item); },
+  photo: (b) => showPhotos(itemOf(b)[1].photos, Number(b.dataset.at)),
+  more: async (b) => { b.disabled = true; b.textContent = 'Loading…'; await loadFeed(true); },
+  retry: () => { feed.ok = false; feed.show = null; loading = route(true); },
+  back: () => history.back(),
+  signin: (b) => signIn(b.dataset.why),
+  write: async () => {
+    if (!me && !(await signIn('Sign in to post in the community.'))) return;
+    if (!draft.body && topics.some((t) => t.slug === feed.show)) draft.topic = feed.show;
+    go(`${PAGE}?view=new`);
+  },
+  topic: (b) => { draft.topic = b.dataset.topic; saveDraft(); paintTopic(); writeError(''); },
+  unphoto: (b) => { draft.photos.splice(Number(b.dataset.at), 1); paintTiles(); writeError(''); },
+  reply: async (b) => {
+    const id = b.closest('[data-comment]').dataset.comment;
+    if (!me && !(await signIn('Sign in to comment.'))) return;
+    open.reply = id;
+    paintComments();
+    $(`[data-say="${id}"] textarea`)?.focus();
+  },
+  unblock: async (b) => {
+    b.disabled = true;
+    try {
+      await api('/api/community/unblock', { id: b.dataset.id });
+      feed.ok = false;
+      loading = showBlocked();
+    } catch (e) { b.disabled = false; $('#view .err').textContent = e.message; }
+  },
+};
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-go]');
+  if (a) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // a new tab
+    e.preventDefault();
+    if (a.pathname + a.search === location.pathname + location.search) { feed.ok = false; feed.show = null; loading = route(); return; } // again: what's new
+    return go(a.pathname + a.search);
+  }
+  const b = e.target.closest('[data-do]');
+  if (b) return void DO[b.dataset.do](b);
+  // The whole of a post in the list opens it.
+  const p = e.target.closest('#posts .post');
+  if (p && !e.target.closest('a,button') && !String(getSelection())) go(postUrl(p.dataset.post));
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.target.id === 'write') sendPost();
+  else if (e.target.dataset.say) sendComment(e.target.dataset.say);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.form) e.target.form.requestSubmit();
+});
+document.addEventListener('input', (e) => {
+  const form = e.target.closest('.say');
+  if (form) { typed.set(form.dataset.say, e.target.value); $('.err', form).textContent = ''; fit(form); }
+  if (e.target.id === 'body') { draft.body = e.target.value; saveDraft(); }
+  if (e.target.id === 'files') { addPhotos([...e.target.files]); e.target.value = ''; }
+});
+
+$('#side').innerHTML = `<h2>Community rules</h2>${rulesList()}`;
+document.addEventListener('pp-account', (e) => setMe(e.detail));
+loading = route();
+if (window.ppAccount) window.ppAccount.ready.then((s) => { if (me === undefined) setMe(s?.account); if (!view.hidden) paintComments(); });
+else setMe(null);
+</script>
+<script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
+<script src="/pp-pixel.js" defer></script>
+</body>
+</html>
