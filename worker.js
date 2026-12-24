@@ -1,11 +1,48 @@
 import BLOG_TEMPLATE from './templates/blog.html';
+// Blog posts, built from content/blog/ by scripts/build-blog.mjs at deploy time
+import BLOG_POSTS from './blog-posts.gen.js';
 import PETS_TEMPLATE from './templates/pets.html';
 import { renderPetCard, ageWeeks, MAIN_TYPES } from './pet-cards.js';
 import { BREED_GUIDES, FACT_LABELS } from './breeds/index.js';
+import { syncPetrite } from './shop-petrite.js';
 
 export default {
   // Nightly (wrangler.jsonc → triggers): clear posted social videos out of storage.
   async scheduled(event, env, ctx) {
+    // Mondays, in the 05:41 UTC (06:41 Lagos) run of the hourly trigger: shop
+    // prices and products from Petrite (shop-petrite.js), with the PuppyPlace
+    // markup. It takes that hour's run instead of the photo check. (Its own
+    // cron trigger made production deploys fail: the account's cron limit.)
+    const now = new Date(event.scheduledTime || Date.now());
+    if (event.cron === PHOTO_CHECK_CRON && now.getUTCDay() === 1 && now.getUTCHours() === 5) {
+      ctx.waitUntil(syncPetrite(cleanEnv(env)).then(
+        (r) => console.log(`shop sync: ${JSON.stringify(r)}`),
+        (err) => console.error('shop sync failed:', err?.message ?? err),
+      ));
+      return;
+    }
+    // Hourly (wrangler.jsonc → triggers): in the day, sellers whose listing is a
+    // week, two weeks… old are asked if it is still available; then new pet
+    // photos are fingerprinted and double listings flagged. One after the other,
+    // so the two stay within one run's 50 subrequests.
+    if (event.cron === PHOTO_CHECK_CRON) {
+      const e = cleanEnv(env);
+      ctx.waitUntil((async () => {
+        let daytime = false;
+        if (lagosHour() >= AVAILABILITY_FROM && lagosHour() < AVAILABILITY_TO) {
+          daytime = true;
+          await askStillAvailable(e).then(
+            (r) => console.log(`still available: ${r.asked} sellers asked, ${r.left} left for the next run`),
+            (err) => console.error('still-available check failed:', err?.message ?? err),
+          );
+        }
+        await checkPhotoDuplicates(e, daytime ? PHOTO_CHECK_BATCH_DAY : PHOTO_CHECK_BATCH).then(
+          (r) => console.log(`photo check: ${r.hashed} photos fingerprinted, ${r.flagged} listings flagged, ${r.left} left`),
+          (err) => console.error('photo check failed:', err?.message ?? err),
+        );
+      })());
+      return;
+    }
     ctx.waitUntil(deleteOldVideos(cleanEnv(env)).then(
       (r) => console.log(`old videos: ${r.deleted} deleted (${Math.round(r.bytes / 1e6)} MB), ${r.kept} kept`),
       (err) => console.error('old videos not deleted:', err?.message ?? err),
@@ -34,6 +71,13 @@ export default {
     }
 
     // Hero image upload proxy — uses service key server-side so RLS is bypassed
+    if (url.pathname.startsWith('/api/videos/') && request.method === 'PUT') return handleVideoUpload(request, url, cleanEnv(env));
+    if (url.pathname.startsWith('/videos/') && (request.method === 'GET' || request.method === 'HEAD')) return handleVideo(request, url, env);
+
+    if (url.pathname.startsWith('/sb/rest/v1/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      return handlePublicRead(request, url, cleanEnv(env));
+    }
+
     if (url.pathname === '/api/hero-upload' && request.method === 'POST') {
       return handleHeroUpload(request, url, env, ctx);
     }
@@ -50,7 +94,7 @@ export default {
     // Seller accounts: log in with a WhatsApp code or the link the assistant sends,
     // see your listings and ask for changes (reviewed in Admin → Edit requests)
     if (url.pathname === '/api/auth/code' && request.method === 'POST') return handleAuthCode(request, url, env);
-    if (url.pathname === '/api/auth/verify' && request.method === 'POST') return handleAuthVerify(request, url, env);
+    if (url.pathname === '/api/auth/verify' && request.method === 'POST') return handleAuthVerify(request, url, env, ctx);
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') return handleLogout();
     if (url.pathname === '/login-link' && (request.method === 'GET' || request.method === 'POST')) return handleLoginLink(request, url, env);
     if (url.pathname === '/api/me' && request.method === 'GET') return handleMe(request, env);
@@ -58,6 +102,8 @@ export default {
     if (url.pathname === '/api/me/photo' && request.method === 'POST') return handleMePhoto(request, url, env, ctx);
     if (url.pathname === '/api/me/sold' && request.method === 'POST') return handleMeSold(request, url, env, ctx);
     if (url.pathname === '/api/me/listing' && request.method === 'POST') return handleMeListing(request, url, env, ctx);
+    if (url.pathname === '/api/me/cancel' && request.method === 'POST') return handleMeCancel(request, url, env, ctx);
+    if (url.pathname === '/api/me/feature' && request.method === 'POST') return handleMeFeature(request, url, env, ctx);
     if (url.pathname === '/api/admin/edits' && request.method === 'POST') return handleAdminEdits(request, env, ctx);
     if (url.pathname === '/api/contact' && request.method === 'GET') return handleContact(request, url, env, ctx);
     if (url.pathname === '/api/dm/send' && request.method === 'POST') return handleDmSend(request, url, env, ctx);
@@ -74,6 +120,10 @@ export default {
     // Pet listings sent in by sellers through Vendwyze; saved hidden until approved in admin
     if (url.pathname === '/api/seller-listings' && request.method === 'POST') {
       return handleSellerListing(request, env, ctx);
+    }
+    // The listing assistant checks a seller's photos are not already on a listing
+    if (url.pathname === '/api/seller-listings/photo-check' && request.method === 'POST') {
+      return handleSellerPhotoCheck(request, env);
     }
 
     // A breed guide written by the listing assistant (a draft until approved in Admin → Breed guides)
@@ -262,7 +312,10 @@ const RETIRED_POSTS = {
   'what-to-do-if-dog-swallows-chicken-bone': "what-to-do-if-chicken-bone-stuck-in-dogs-throat",
   'friendliest-cat-breeds-for-families-and-first-time-owners': null,
   'best-medicated-antifungal-shampoo-for-ringworm-in-dogs': "best-medicine-dog-skin-infection-treatment-guide",
-  'how-beginners-can-start-coding-step-by-step': null
+  'how-beginners-can-start-coding-step-by-step': null,
+  // Dec 2026: the daily news workflow is off and its posts are unpublished
+  'abuja-readies-for-carnival-polo-festival-261127': null,
+  'young-nigerians-embrace-domestic-cats-pets-261122': null
 };
 
 // Link path for a blog post; falls back to the id for posts saved without a slug
@@ -605,6 +658,11 @@ async function handleHeroUpload(request, url, env, ctx) {
 const PET_TYPES = ['Dog', 'Cat', 'Bird', 'Rabbit', 'Fish', 'Guinea Pig', 'Reptile', 'Other'];
 const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
 const MAX_PHOTOS = 6;
+// Photos of the parents (or a mating photo), sent apart by the listing
+// assistant: stored as seller-pets/<slug>-parent-N, after the pet's own photos,
+// and checked for repeats like them (a new litter means new photos).
+const MAX_PARENT_PHOTOS = 2;
+const PARENT_PHOTO = /-parent-\d+(?:-wm)?\.[a-z]+(?:\?|$)/i;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024; // Vendwyze's own limit, so a photo it took is never refused here
 
 // Nigerian numbers become +234…; other international numbers keep their digits
@@ -623,7 +681,7 @@ function cleanText(v, max) {
 }
 
 // Fetch a seller photo (https URL or data: URI) and copy it into Supabase storage,
-// since WhatsApp media links expire
+// since WhatsApp media links expire. Returns { url, size } of the stored copy.
 async function storeSellerPhoto(src, path, env) {
   let bytes, type;
   const dataUri = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(src));
@@ -668,7 +726,7 @@ async function storeSellerPhoto(src, path, env) {
     err.ours = true;
     throw err;
   }
-  return `${env.SUPABASE_URL}/storage/v1/object/public/hero-images/${file}`;
+  return { url: `${env.SUPABASE_URL}/storage/v1/object/public/hero-images/${file}`, size: bytes.byteLength };
 }
 
 async function handleSellerListing(request, env, ctx) {
@@ -692,6 +750,7 @@ async function saveListing(b, env, ctx) {
   const breed = cleanText(b.breed, 80);
   const whatsapp = normalizeWhatsapp(b.whatsapp);
   const photos = Array.isArray(b.photos) ? b.photos.filter(Boolean) : [];
+  const parentPhotos = Array.isArray(b.parent_photos) ? b.parent_photos.filter(Boolean) : [];
   const type = PET_TYPES.find(t => t.toLowerCase() === String(b.type || 'Dog').trim().toLowerCase()) || 'Other';
   const listingType = String(b.listing_type || 'sale').toLowerCase() === 'adoption' ? 'adoption' : 'sale';
   const price = b.price === undefined || b.price === null || b.price === '' ? null : Number(String(b.price).replace(/[^\d.]/g, ''));
@@ -701,6 +760,7 @@ async function saveListing(b, env, ctx) {
   if (!whatsapp) errors.push('whatsapp must be a valid phone number');
   if (!photos.length) errors.push('at least one photo is required');
   if (photos.length > MAX_PHOTOS) errors.push(`at most ${MAX_PHOTOS} photos`);
+  if (parentPhotos.length > MAX_PARENT_PHOTOS) errors.push(`at most ${MAX_PARENT_PHOTOS} photos of the parents`);
   if (listingType === 'sale' && price !== null && !(price >= 0)) errors.push('price must be a number');
   if (errors.length) return jsonResp({ error: 'Invalid listing', details: errors }, 400);
 
@@ -718,15 +778,46 @@ async function saveListing(b, env, ctx) {
     if (dup.length) return jsonResp({ ok: true, status: 'pending', duplicate: true, id: dup[0].id, slug: dup[0].slug }, 200);
   } catch { /* fall through and save */ }
 
+  // A photo already on another listing is refused: the same pet listed twice,
+  // or someone else's photos. The assistant sends the fingerprints it got from
+  // /api/seller-listings/photo-check; any it did not are made here. If the
+  // check cannot be done (no table, wsrv down) the listing goes through, and
+  // the hourly check still flags it in Admin.
+  const given = b.photo_hashes && typeof b.photo_hashes === 'object' ? b.photo_hashes : {};
+  const allPhotos = [...photos, ...parentPhotos];
+  const photoLabel = (i) => (i < photos.length ? `photo ${i + 1}` : `parent photo ${i - photos.length + 1}`);
+  const hashes = [];
+  let listed = null;
+  try {
+    listed = await listedFingerprints(env);
+    for (const u of allPhotos) {
+      let h = isFingerprint(given[u]) ? given[u] : null;
+      if (!h && /^https:\/\//i.test(String(u))) h = await fingerprintUrl(String(u)).catch(() => null);
+      hashes.push(h);
+    }
+  } catch (err) {
+    console.error('duplicate photo check skipped:', err?.message ?? err);
+  }
+  if (listed) {
+    const seen = hashes.map((h, i) => (h ? { i, m: listedMatch(h, listed) } : null)).filter((x) => x?.m);
+    if (seen.length) {
+      return jsonResp({
+        error: 'Duplicate photos',
+        details: seen.map(({ i, m }) => `${photoLabel(i)} is already on PuppyPlace${m.url ? ` (${m.url})` : ''}. ${i < photos.length ? 'Send photos you took of this pet.' : 'Send new photos of the parents, or a mating photo.'}`),
+        duplicate_photos: seen.map(({ i, m }) => ({ index: i, ...m })),
+      }, 400);
+    }
+  }
+
   const now = new Date();
   const pad = n => String(n).padStart(2, '0');
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}-${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}`;
   const slug = `${breed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pet'}-${stamp}-${crypto.randomUUID().slice(0, 4)}`;
 
-  const imageUrls = [];
+  const stored = [];
   for (let i = 0; i < photos.length; i++) {
     try {
-      imageUrls.push(await storeSellerPhoto(photos[i], `seller-pets/${slug}-${i + 1}`, env));
+      stored.push(await storeSellerPhoto(photos[i], `seller-pets/${slug}-${i + 1}`, env));
     } catch (e) {
       if (e.ours) {
         console.error('seller photo not stored:', e.message);
@@ -735,7 +826,15 @@ async function saveListing(b, env, ctx) {
       return jsonResp({ error: 'Invalid listing', details: [`photo ${i + 1}: ${e.message}`] }, 400);
     }
   }
-  shrinkLater(ctx, env, imageUrls);
+  for (let i = 0; i < parentPhotos.length; i++) {
+    try {
+      stored.push(await storeSellerPhoto(parentPhotos[i], `seller-pets/${slug}-parent-${i + 1}`, env));
+    } catch (e) {
+      // A parent photo that can't be saved is left out; the listing still goes.
+      console.error('parent photo not stored:', e.message);
+    }
+  }
+  const imageUrls = stored.map((p) => p.url);
 
   const row = {
     slug,
@@ -761,11 +860,18 @@ async function saveListing(b, env, ctx) {
   // site reads openly (whatsapp above is the number buyers are given).
   const ownerPhone = phoneDigits(b.owner_phone);
 
-  const ins = await fetch(`${base}/rest/v1/pets`, {
-    method: 'POST',
-    headers: { ...h, 'Prefer': 'return=representation' },
-    body: JSON.stringify(row),
-  });
+  let ins;
+  try {
+    ins = await fetch(`${base}/rest/v1/pets`, {
+      method: 'POST',
+      headers: { ...h, 'Prefer': 'return=representation' },
+      body: JSON.stringify(row),
+    });
+  } catch (e) {
+    // Answered in JSON, so Vendwyze can tell the owner why instead of a bare "HTTP 500".
+    console.error('seller listing insert not sent:', e?.message ?? e);
+    return jsonResp({ error: 'Could not save listing', details: [String(e?.message ?? 'no answer from the database').slice(0, 300)] }, 500);
+  }
   if (!ins.ok) {
     // PostgREST answers in JSON with the useful part (message, hint) after a
     // long "details" row dump, so a plain slice can cut the reason off.
@@ -779,6 +885,14 @@ async function saveListing(b, env, ctx) {
     return jsonResp({ error: 'Could not save listing', details: [why.slice(0, 300)] }, 500);
   }
   const saved = (await ins.json())[0] || {};
+  // The fingerprints, for the stored copies: the next listing is checked against them at once.
+  const rows = imageUrls.map((url, i) => {
+    // A parent photo is stored as -parent-N: its fingerprint is after the pet's own.
+    const n = Number((/-parent-(\d+)/.exec(url) || [])[1]);
+    const h = n ? hashes[photos.length + n - 1] : hashes[i];
+    return h && saved.id != null ? { url, pet_id: String(saved.id), hash: h } : null;
+  }).filter(Boolean);
+  if (rows.length) ctx.waitUntil(sbJson(env, 'pet_photo_hashes?on_conflict=url', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) }).catch(() => {}));
 
   if (env.SELLER_ALERT_WEBHOOK) {
     ctx.waitUntil(fetch(env.SELLER_ALERT_WEBHOOK, {
@@ -810,10 +924,22 @@ async function saveListing(b, env, ctx) {
     try {
       const own = await sbJson(env, 'pet_owners', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ pet_id: String(saved.id), phone: ownerPhone }) });
       if (!own.ok) throw new Error(`owner not saved (${own.status})`);
-      await upsertAccount(env, ownerPhone, { name: row.breeder, seller: true, login: false });
+      const acct = await upsertAccount(env, ownerPhone, { name: row.breeder, seller: true, login: false });
+      // Sent from the Sell page after opening a referral link: "… (ref CODE)".
+      if (isNewAccount(acct) && b.referral_code) ctx.waitUntil(creditReferral(env, acct, b.referral_code).catch((err) => console.error('referral not counted:', err?.message ?? err)));
       manageUrl = await makeLoginLink(env, ownerPhone);
     } catch (err) { console.warn('seller account not made:', err?.message ?? err); }
   }
+
+  // Last, and only the big ones: Cloudflare caps the calls one request may make,
+  // background ones included. Shrinking used to start before the listing was
+  // saved, and with 8 photos could leave no call to save it with.
+  const big = stored.filter((p) => p.size >= SHRINK_MIN_BYTES);
+  // One at a time, so the calls left finish some photos instead of starting
+  // them all; Admin → Settings → "Shrink stored photos" does any left over.
+  ctx.waitUntil((async () => {
+    for (const p of big) await shrinkStoredPhoto(env, p.url);
+  })().catch((err) => console.error('shrink stopped:', err?.message ?? err)));
 
   return jsonResp({ ok: true, status: 'pending', id: saved.id, slug, url: `https://puppyplace.ng/pets/${slug}`, breed_guide: breedGuide, ...(manageUrl ? { manage_url: manageUrl } : {}) }, 201);
 }
@@ -920,8 +1046,58 @@ function accountsReady(env) {
   return env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY && env.ADMIN_TOKEN_SECRET;
 }
 
+/* ── SUPABASE READS THROUGH CLOUDFLARE ───────────────────────────────────
+ * The free plan allows 5 GB of Supabase egress a month, and it ran out in
+ * Dec 2026. Public data that every visitor sees (published posts, live pets,
+ * active products, shop settings) is now read through Cloudflare's cache for
+ * EDGE_READ_SECONDS, so Supabase answers each query about once per Cloudflare
+ * location every few minutes instead of once per visitor or crawler hit.
+ * Changes made in the admin show on the site within that time.
+ */
+const EDGE_READ_SECONDS = 300;
+
+// GET a Supabase URL, answered from Cloudflare's cache when it has a fresh copy.
+// The cache key is the URL plus the headers that change the answer, never the keys.
+async function edgeRead(url, headers, seconds = EDGE_READ_SECONDS) {
+  const vary = ['Accept', 'Prefer', 'Range'].map((h) => headers[h] || headers[h.toLowerCase()] || '').join('|');
+  const key = new Request(`https://puppyplace.ng/__edge-read?u=${encodeURIComponent(url)}&v=${encodeURIComponent(vary)}`);
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const res = await fetch(url, { headers });
+  if (!res.ok) return res;
+  const body = await res.arrayBuffer();
+  const keep = new Headers({ 'Content-Type': res.headers.get('Content-Type') || 'application/json', 'Cache-Control': `public, max-age=${seconds}` });
+  const range = res.headers.get('Content-Range');
+  if (range) keep.set('Content-Range', range);
+  const out = new Response(body, { status: res.status, headers: keep });
+  await cache.put(key, out.clone()).catch(() => {});
+  return out;
+}
+
+// The home and shop pages read these tables with supabase-js. Their GETs are
+// sent here instead (see ppCdnFetch in index.html and shop.html) and answered
+// from the cache with the public key, so the visitor's own sign-in never
+// changes what is cached. Anything else still goes to Supabase directly.
+const PUBLIC_READ_TABLES = new Set(['blog_posts', 'shop_products', 'store_settings']);
+
+async function handlePublicRead(request, url, env) {
+  const table = url.pathname.slice('/sb/rest/v1/'.length);
+  if (!env.SUPABASE_URL || !PUBLIC_READ_TABLES.has(table)) return jsonResp({ error: 'Not found' }, 404);
+  const headers = { ...sbKeyHeaders(env.SUPABASE_ANON || '') };
+  for (const h of ['Accept', 'Prefer', 'Range']) { const v = request.headers.get(h); if (v) headers[h] = v; }
+  const res = await edgeRead(`${env.SUPABASE_URL}/rest/v1/${table}${url.search}`, headers);
+  const out = new Headers(res.headers);
+  out.set('Access-Control-Allow-Origin', '*');
+  const body = res.ok ? viaCdn(await res.text()) : await res.text();
+  return new Response(request.method === 'HEAD' ? null : body, { status: res.status, headers: out });
+}
+
 async function sbJson(env, path, init = {}) {
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { ...sbHeaders(env), ...(init.headers || {}) } });
+  const { edgeCache, ...rest } = init;
+  const url = `${env.SUPABASE_URL}/rest/v1/${path}`;
+  const headers = { ...sbHeaders(env), ...(rest.headers || {}) };
+  const res = edgeCache ? await edgeRead(url, headers, edgeCache) : await fetch(url, { ...rest, headers });
   const text = await res.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
@@ -937,7 +1113,7 @@ async function sbJson(env, path, init = {}) {
  * so petsJson asks for it and, if it is not there, asks again without it (and
  * stops asking for a few minutes). Nothing shows as sold until then.
  */
-const SOLD_KEEP_DAYS = 60;
+const SOLD_KEEP_DAYS = 30;
 const SOLD_COL = ',sold_at';
 let soldMissingUntil = 0;
 const SOLD_SETUP = 'Marking pets sold is not set up yet. Run supabase/sold_pets.sql once in Supabase → SQL Editor.';
@@ -953,8 +1129,14 @@ async function petsJson(env, path, init) {
   return r;
 }
 
-// Available pets first, then the sold ones, each in the order they came.
-const availableFirst = (pets) => [...pets.filter((p) => !p.sold_at), ...pets.filter((p) => p.sold_at)];
+// Featured pets first (Admin → Pets ⭐, until featured_until), then the other
+// available ones, then the sold ones, each in the order they came.
+const isFeatured = (p, now = Date.now()) => !p.sold_at && Boolean(p.featured_until) && Date.parse(p.featured_until) > now;
+const availableFirst = (pets) => [
+  ...pets.filter((p) => isFeatured(p)),
+  ...pets.filter((p) => !p.sold_at && !isFeatured(p)),
+  ...pets.filter((p) => p.sold_at),
+];
 const soldWord = (p) => (p?.listing_type === 'adoption' ? 'adopted' : 'sold');
 
 // Sets or clears sold_at on one pet: { ok } or { error, status }.
@@ -982,8 +1164,15 @@ async function deleteSoldPets(env, now = Date.now()) {
   const ids = r.body.map((p) => encodeURIComponent(p.id));
   const d = await sbJson(env, `pets?id=in.(${ids.join(',')})&sold_at=lt.${encodeURIComponent(cutoff)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
   if (!d.ok) throw new Error(`could not delete sold pets (${d.status})`);
+  const photos = await deleteSellerPhotos(env, r.body);
+  return { deleted: r.body.length, photos };
+}
+
+// Deleted pets → their seller-pets/… photos (which no other listing uses) are
+// deleted from storage too. Returns how many.
+async function deleteSellerPhotos(env, pets) {
   const prefix = `${env.SUPABASE_URL}/storage/v1/object/public/hero-images/`;
-  const photos = [...new Set(r.body.flatMap((p) => [p.image_url, ...(Array.isArray(p.image_urls) ? p.image_urls : [])]))]
+  const photos = [...new Set(pets.flatMap((p) => [p.image_url, ...(Array.isArray(p.image_urls) ? p.image_urls : [])]))]
     .filter((u) => typeof u === 'string' && u.startsWith(`${prefix}seller-pets/`))
     .map((u) => decodeURIComponent(u.slice(prefix.length).split('?')[0]));
   const key = env.SUPABASE_SERVICE_KEY;
@@ -994,7 +1183,7 @@ async function deleteSoldPets(env, now = Date.now()) {
       body: JSON.stringify({ prefixes: photos.slice(i, i + 100) }),
     }).catch(() => {});
   }
-  return { deleted: r.body.length, photos: photos.length };
+  return photos.length;
 }
 
 async function upsertAccount(env, phone, { name, seller, login = true } = {}) {
@@ -1041,7 +1230,7 @@ async function listingsFor(env, phone, select) {
   return r.ok && Array.isArray(r.body) ? r.body : [];
 }
 
-const LISTING_FIELDS = 'id,slug,breed,name,type,listing_type,price,age,location,specs,vaccinated,dewormed,pedigree,image_urls,image_url,active,created_at,sold_at';
+const LISTING_FIELDS = 'id,slug,breed,name,type,listing_type,price,age,location,specs,vaccinated,dewormed,pedigree,image_urls,image_url,active,created_at,sold_at,featured_until';
 
 // POST /api/auth/code { phone }  → a 6-digit code on WhatsApp
 async function handleAuthCode(request, url, env) {
@@ -1084,7 +1273,7 @@ async function handleAuthCode(request, url, env) {
 }
 
 // POST /api/auth/verify { phone, code }  → logged in (cookie)
-async function handleAuthVerify(request, url, env) {
+async function handleAuthVerify(request, url, env, ctx) {
   if (!accountsReady(env)) return userJson({ error: 'Log in is not set up yet' }, 503);
   if (!sameOrigin(request, url)) return userJson({ error: 'Forbidden' }, 403);
   let b;
@@ -1109,6 +1298,8 @@ async function handleAuthVerify(request, url, env) {
 
   let account;
   try { account = await upsertAccount(env, phone, { name }); } catch { return userJson({ error: 'Could not log you in. Try again.' }, 500); }
+  // A new account from somebody's referral link: counted for them.
+  if (isNewAccount(account)) ctx.waitUntil(creditReferral(env, account, refCookie(request)).catch((err) => console.error('referral not counted:', err?.message ?? err)));
   const session = await makeSession(env, account.id);
   // The app asks with { app: true } and keeps the token itself (no cookies there).
   return userJson({ ok: true, account: { name: account.name, phone: account.phone }, ...(b?.app === true ? { token: session } : {}) }, 200, sessionCookie(session));
@@ -1180,7 +1371,8 @@ async function handleMe(request, env) {
     ? await sbJson(env, 'rpc/pet_stats', { method: 'POST', body: JSON.stringify({ p_ids: listings.map((p) => String(p.id)) }) })
     : { ok: false };
   const stats = st.ok && Array.isArray(st.body) ? Object.fromEntries(st.body.map(({ pet_id, ...n }) => [pet_id, n])) : null;
-  return userJson({ ok: true, account: { name: account.name, phone: account.phone }, listings, edits: e.ok ? e.body : [], stats });
+  const referral = await referralSummary(env, account).catch((err) => { console.warn('referral summary:', err?.message ?? err); return null; });
+  return userJson({ ok: true, account: { name: account.name, phone: account.phone }, listings, edits: e.ok ? e.body : [], stats, referral });
 }
 
 // What a seller may change, cleaned the way a new listing is.
@@ -1204,7 +1396,7 @@ function cleanChanges(c, env) {
     const ours = `${env.SUPABASE_URL}/storage/v1/object/public/hero-images/`;
     const list = Array.isArray(c.image_urls) ? c.image_urls.filter((u) => typeof u === 'string') : [];
     if (!list.length) errors.push('Keep at least one photo.');
-    else if (list.length > MAX_PHOTOS) errors.push(`At most ${MAX_PHOTOS} photos.`);
+    else if (list.length > MAX_PHOTOS + MAX_PARENT_PHOTOS) errors.push(`At most ${MAX_PHOTOS + MAX_PARENT_PHOTOS} photos.`);
     else if (list.some((u) => !u.startsWith(ours))) errors.push('Photos must be uploaded here.');
     else out.image_urls = [...new Set(list)];
   }
@@ -1214,7 +1406,7 @@ function cleanChanges(c, env) {
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-// POST /api/me/edit { pet_id, kind: 'edit' | 'remove', changes, note }
+// POST /api/me/edit { pet_id, changes, note }
 async function handleMeEdit(request, url, env, ctx) {
   if (!accountsReady(env)) return userJson({ error: 'Log in is not set up yet' }, 503);
   if (!sameOrigin(request, url)) return userJson({ error: 'Forbidden' }, 403);
@@ -1225,7 +1417,13 @@ async function handleMeEdit(request, url, env, ctx) {
   try { b = await request.json(); } catch { return userJson({ error: 'Invalid request' }, 400); }
   const pet = (await listingsFor(env, account.phone, LISTING_FIELDS)).find((p) => String(p.id) === String(b?.pet_id));
   if (!pet) return userJson({ error: 'That listing is not yours.' }, 404);
-  const kind = b?.kind === 'remove' ? 'remove' : 'edit';
+  // There is no take-down request: a seller marks the pet sold, and sold
+  // listings are removed after SOLD_KEEP_DAYS. (Admin → Edit requests still
+  // decides any 'remove' request sent before this.)
+  if (b?.kind === 'remove') {
+    return userJson({ error: `Use “Mark as ${soldWord(pet)}” instead. Sold listings are removed after ${SOLD_KEEP_DAYS} days.` }, 400);
+  }
+  const kind = 'edit';
   const note = cleanText(b?.note, 300);
 
   let changes = {};
@@ -1251,6 +1449,145 @@ async function handleMeEdit(request, url, env, ctx) {
   const what = kind === 'remove' ? 'take down their' : `change the ${list} of their`;
   ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `✏️ ${account.name || '+' + account.phone} asked to ${what} *${pet.breed}* listing. Review it in your site admin → Edit requests.` }));
   return userJson({ ok: true, edit: saved.body[0] });
+}
+
+/* ── REFERRALS ───────────────────────────────────────────────────────────
+ * Every account has a link, puppyplace.ng/?ref=CODE (My listings shows it).
+ * pp-account.js keeps the code from the link in a cookie (pp_ref) for 30 days
+ * and adds "(ref CODE)" to the Sell pages' WhatsApp messages. A NEW account
+ * made after that, by logging in with a WhatsApp code or by listing a pet
+ * through the assistant, is counted for the link's owner (referred_by). Every
+ * REFERRAL_GOAL sign-ups earn one free featured week (feature_credits), which
+ * the seller puts on a listing of their choice from My listings. They are told
+ * on WhatsApp as people sign up. Columns: supabase/referrals.sql.
+ */
+const REFERRAL_GOAL = 5;
+const REFERRAL_FEATURE_DAYS = 7;
+const REF_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+// Made in the last minute: a sign-up, not somebody logging in again.
+const isNewAccount = (a) => Boolean(a?.created_at) && Date.now() - Date.parse(a.created_at) < 60e3;
+function refCookie(request) {
+  const m = /(?:^|;\s*)pp_ref=([A-Za-z0-9]{6})/.exec(request.headers.get('Cookie') || '');
+  return m ? m[1].toUpperCase() : null;
+}
+
+async function referralCodeFor(env, account) {
+  if (account.referral_code) return account.referral_code;
+  for (let tries = 0; tries < 4; tries++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = [...bytes].map((b) => REF_ALPHABET[b % REF_ALPHABET.length]).join('');
+    const r = await sbJson(env, `pp_accounts?id=eq.${account.id}&referral_code=is.null`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ referral_code: code }) });
+    if (r.ok && r.body?.[0]?.referral_code) return r.body[0].referral_code;
+    if (r.ok) { // somebody else set it in the meantime
+      const again = await sbJson(env, `pp_accounts?id=eq.${account.id}&select=referral_code&limit=1`);
+      if (again.ok && again.body?.[0]?.referral_code) return again.body[0].referral_code;
+    }
+  }
+  throw new Error('could not make a referral code');
+}
+
+async function referralSummary(env, account) {
+  const full = await sbJson(env, `pp_accounts?id=eq.${account.id}&select=id,referral_code,feature_credits,referral_weeks_earned&limit=1`);
+  const me = full.ok ? full.body?.[0] : null;
+  if (!me) return null;
+  const code = await referralCodeFor(env, me);
+  const n = await sbJson(env, `pp_accounts?referred_by=eq.${account.id}&select=id`);
+  const count = n.ok && Array.isArray(n.body) ? n.body.length : 0;
+  return { code, link: `${SITE}/?ref=${code}`, count, goal: REFERRAL_GOAL, toNext: REFERRAL_GOAL - (count % REFERRAL_GOAL), credits: me.feature_credits || 0, days: REFERRAL_FEATURE_DAYS };
+}
+
+// A new account that came through a referral link: counted for its owner, who
+// earns a free featured week every REFERRAL_GOAL sign-ups.
+async function creditReferral(env, account, code) {
+  code = String(code || '').toUpperCase();
+  if (!REF_CODE.test(code) || !account?.id) return;
+  const rr = await sbJson(env, `pp_accounts?referral_code=eq.${code}&select=id,phone,name,referral_weeks_earned,feature_credits&limit=1`);
+  const referrer = rr.ok ? rr.body?.[0] : null;
+  if (!referrer || referrer.id === account.id || referrer.phone === account.phone) return;
+  // Only once, and only for an account nobody has been credited for yet.
+  const set = await sbJson(env, `pp_accounts?id=eq.${account.id}&referred_by=is.null`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ referred_by: referrer.id, referred_at: new Date().toISOString() }) });
+  if (!set.ok || !set.body?.length) return;
+  const n = await sbJson(env, `pp_accounts?referred_by=eq.${referrer.id}&select=id`);
+  const count = n.ok && Array.isArray(n.body) ? n.body.length : 0;
+  const earned = Math.floor(count / REFERRAL_GOAL);
+  const first = referrer.name ? ` ${String(referrer.name).split(/\s+/)[0]}` : '';
+  if (earned > (referrer.referral_weeks_earned || 0)) {
+    const add = earned - (referrer.referral_weeks_earned || 0);
+    const up = await sbJson(env, `pp_accounts?id=eq.${referrer.id}&referral_weeks_earned=eq.${referrer.referral_weeks_earned || 0}`, {
+      method: 'PATCH', headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ referral_weeks_earned: earned, feature_credits: (referrer.feature_credits || 0) + add }),
+    });
+    if (!up.ok || !up.body?.length) return; // counted by another sign-up at the same moment
+    const link = env.ADMIN_TOKEN_SECRET ? await makeLoginLink(env, referrer.phone).catch(() => null) : null;
+    await sendWhatsApp(env, { phone: referrer.phone, text:
+      `🎉 Well done${first}! ${count} people have signed up to PuppyPlace with your link, so you've earned a *free featured week* ⭐\n\n` +
+      `Featured listings show first on PuppyPlace, with a Featured badge. Choose which listing to feature in My listings:\n${link || `${SITE}/my-listings.html`}` });
+    await sendWhatsApp(env, { to: 'owner', text: `⭐ ${referrer.name || '+' + referrer.phone} has referred ${count} sign-ups and earned a free featured week.` });
+  } else {
+    const left = REFERRAL_GOAL - (count % REFERRAL_GOAL);
+    await sendWhatsApp(env, { phone: referrer.phone, text: `🐾 Someone just signed up to PuppyPlace with your link${first ? `,${first}` : ''}! ${left} more and you get a free featured week for your listing ⭐` });
+  }
+}
+
+// POST /api/me/feature { pet_id } → puts one free featured week on the seller's own live listing.
+async function handleMeFeature(request, url, env, ctx) {
+  if (!accountsReady(env)) return userJson({ error: 'Log in is not set up yet' }, 503);
+  if (!sameOrigin(request, url)) return userJson({ error: 'Forbidden' }, 403);
+  const id = await readSession(request, env);
+  const account = id ? await accountById(env, id) : null;
+  if (!account) return userJson({ error: 'Not logged in' }, 401);
+  let b;
+  try { b = await request.json(); } catch { return userJson({ error: 'Invalid request' }, 400); }
+  const pet = (await listingsFor(env, account.phone, LISTING_FIELDS)).find((p) => String(p.id) === String(b?.pet_id));
+  if (!pet) return userJson({ error: 'That listing is not yours.' }, 404);
+  if (pet.active === false) return userJson({ error: 'This listing is not live yet.' }, 400);
+  if (pet.sold_at) return userJson({ error: 'This listing is marked sold.' }, 400);
+  const me = await sbJson(env, `pp_accounts?id=eq.${account.id}&select=feature_credits&limit=1`);
+  const credits = me.ok ? me.body?.[0]?.feature_credits || 0 : 0;
+  if (credits < 1) return userJson({ error: "You don't have a free featured week. Refer friends to earn one." }, 400);
+  // Taken first, only if it is still there: two taps cannot spend one week twice.
+  const take = await sbJson(env, `pp_accounts?id=eq.${account.id}&feature_credits=eq.${credits}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ feature_credits: credits - 1 }) });
+  if (!take.ok || !take.body?.length) return userJson({ error: 'Try again.' }, 409);
+  const from = Math.max(Date.now(), Date.parse(pet.featured_until || '') || 0);
+  const until = new Date(from + REFERRAL_FEATURE_DAYS * 864e5).toISOString();
+  const up = await sbJson(env, `pets?id=eq.${encodeURIComponent(pet.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ featured_until: until }) });
+  if (!up.ok) {
+    await sbJson(env, `pp_accounts?id=eq.${account.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ feature_credits: credits }) });
+    return userJson({ error: 'Could not feature it. Try again.' }, 500);
+  }
+  ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `⭐ ${account.name || '+' + account.phone} used a free featured week (referrals) on their *${pet.breed}* listing.` }));
+  return userJson({ ok: true, featured_until: until, credits: credits - 1 });
+}
+
+// POST /api/me/cancel { pet_id } → deletes the seller's own listing that has
+// not been approved yet (live listings are marked sold instead), with its
+// photos, straight away. The owner and the seller are told on WhatsApp.
+async function handleMeCancel(request, url, env, ctx) {
+  if (!accountsReady(env)) return userJson({ error: 'Log in is not set up yet' }, 503);
+  if (!sameOrigin(request, url)) return userJson({ error: 'Forbidden' }, 403);
+  const id = await readSession(request, env);
+  const account = id ? await accountById(env, id) : null;
+  if (!account) return userJson({ error: 'Not logged in' }, 401);
+  let b;
+  try { b = await request.json(); } catch { return userJson({ error: 'Invalid request' }, 400); }
+  const pet = (await listingsFor(env, account.phone, LISTING_FIELDS)).find((p) => String(p.id) === String(b?.pet_id));
+  if (!pet) return userJson({ error: 'That listing is not yours.' }, 404);
+  if (pet.active !== false) return userJson({ error: `This listing is already live. Use “Mark as ${soldWord(pet)}” instead.` }, 400);
+  const pid = encodeURIComponent(pet.id);
+  // active=eq.false: if it was approved a moment ago, it is left alone.
+  const d = await sbJson(env, `pets?id=eq.${pid}&active=eq.false`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+  if (!d.ok) return userJson({ error: 'Could not cancel the listing. Try again.' }, 500);
+  if (!Array.isArray(d.body) || !d.body.length) return userJson({ error: `This listing has just gone live. Use “Mark as ${soldWord(pet)}” instead.` }, 409);
+  ctx.waitUntil(Promise.all([
+    deleteSellerPhotos(env, d.body),
+    sbJson(env, `pet_owners?pet_id=eq.${pid}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
+    sbJson(env, `pet_edits?pet_id=eq.${pid}&status=eq.pending`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'withdrawn', decided_at: new Date().toISOString() }) }),
+    sendWhatsApp(env, { to: 'owner', text: `🗑️ ${account.name || '+' + account.phone} cancelled their *${pet.breed}* listing before it was approved.` }),
+    sendWhatsApp(env, { phone: account.phone, text: `🗑️ Your *${pet.breed}* listing has been cancelled, as you asked. It was not published on PuppyPlace, and its photos have been deleted.\n\nWant to list a pet again? Send the details here any time.` }),
+  ]).catch((err) => console.error('cancel clean-up failed:', err?.message ?? err)));
+  return userJson({ ok: true });
 }
 
 // POST /api/me/sold { pet_id, sold } → marks the seller's own pet sold, or
@@ -1280,7 +1617,6 @@ async function handleMeSold(request, url, env, ctx) {
   return userJson({ ok: true, sold });
 }
 
-// POST /api/me/photo (multipart: file) → { url }, for a photo in a change request
 // POST /api/me/listing { breed, type, listing_type, price, age, location,
 // description, name, vaccinated, dewormed, pedigree, photos, whatsapp? }
 // A signed-in seller lists a pet from the PuppyPlace Pets app. The same rules as
@@ -1312,6 +1648,7 @@ async function handleMeListing(request, url, env, ctx) {
   return userJson(out, res.status);
 }
 
+// POST /api/me/photo (multipart: file) → { url }, for a photo in a change request
 async function handleMePhoto(request, url, env, ctx) {
   if (!accountsReady(env)) return userJson({ error: 'Log in is not set up yet' }, 503);
   if (!sameOrigin(request, url)) return userJson({ error: 'Forbidden' }, 403);
@@ -1763,6 +2100,7 @@ const COMMENT_MAX = 1000;
 const COMMENTS_PER_HOUR = 5;
 const COMMENTS_PER_DAY = 20;
 const POST_SLUG = /^[a-z0-9][a-z0-9-]{0,159}$/i;
+const COMMENTS_CACHE_SECONDS = 120;
 const LINK_IN_TEXT = /https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(com|ng|net|org|io|co|info|biz|xyz|me|shop|store|online|site|link|top)\b/i;
 const EMAIL_IN_TEXT = /\S+@\S+\.\S+/;
 const PHONE_IN_TEXT = /\+?\d[\d\s().-]{8,}\d/;
@@ -1789,7 +2127,9 @@ const publicComment = (c) => ({ id: c.id, name: c.author_name, body: c.body, at:
 async function handleBlogCommentsList(url, env) {
   const slug = url.searchParams.get('slug') || '';
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !POST_SLUG.test(slug)) return userJson({ ok: true, comments: [], ready: false });
-  const r = await sbJson(env, `blog_comments?post_slug=eq.${encodeURIComponent(slug)}&status=eq.published&select=id,author_name,body,created_at,is_team,parent_id&order=created_at.asc&limit=300`);
+  // Read through Cloudflare's cache (COMMENTS_CACHE_SECONDS) so every blog
+  // view doesn't cost a Supabase query; the writer sees their own comment at once
+  const r = await sbJson(env, `blog_comments?post_slug=eq.${encodeURIComponent(slug)}&status=eq.published&select=id,author_name,body,created_at,is_team,parent_id&order=created_at.asc&limit=300`, { edgeCache: COMMENTS_CACHE_SECONDS });
   if (!r.ok) return userJson({ ok: true, comments: [], ready: false });
   return userJson({ ok: true, comments: r.body.map(publicComment), ready: true });
 }
@@ -1807,8 +2147,8 @@ async function handleBlogCommentPost(request, url, env, ctx) {
   if (!POST_SLUG.test(slug)) return userJson({ error: 'That article was not found.' }, 404);
   if (body.length < 2) return userJson({ error: 'Write a comment first.' }, 400);
 
-  const post = await sbJson(env, `blog_posts?slug=eq.${encodeURIComponent(slug)}&status=eq.published&select=id,slug,title&limit=1`);
-  if (!post.ok || !post.body[0]) return userJson({ error: 'That article was not found.' }, 404);
+  const article = getAllPosts().find((p) => p.slug === slug);
+  if (!article) return userJson({ error: 'That article was not found.' }, 404);
 
   const hour = new Date(Date.now() - 3600e3).toISOString();
   const day = new Date(Date.now() - 864e5).toISOString();
@@ -1821,7 +2161,7 @@ async function handleBlogCommentPost(request, url, env, ctx) {
   const reason = commentHoldReason(body);
   const row = {
     post_slug: slug,
-    post_title: post.body[0].title || null,
+    post_title: article.title || null,
     account_id: me.id,
     author_name: commentName(me),
     body,
@@ -1913,7 +2253,8 @@ async function handleImage(request, url, env, ctx) {
   }
   const asked = Number(url.searchParams.get('w'));
   const width = IMG_WIDTHS.includes(asked) ? asked : IMG_DEFAULT_WIDTH;
-  const webp = IMG_RESIZABLE.test(path) && /image\/webp/.test(request.headers.get('Accept') || '');
+  // The site icon (also the browser-tab icon) is always sent as the PNG it is
+  const webp = IMG_RESIZABLE.test(path) && decodeURIComponent(path) !== SITE_ICON && /image\/webp/.test(request.headers.get('Accept') || '');
   const variant = webp ? `w${width}.webp` : 'original';
 
   const cache = caches.default;
@@ -1997,14 +2338,15 @@ const shrinkLater = (ctx, env, files) => ctx.waitUntil(
  * Every uploaded photo gets the PuppyPlace logo stamped faintly across its
  * middle (the way Jiji marks listing photos), so a copied photo still says
  * where it came from. It is burned into the stored file at upload time, before
- * shrinking. The logo is /images/watermark.png when that file exists (a white
- * logo on a see-through background looks best), else the site logo.
+ * shrinking. The mark is /images/watermark.png (the logo's figure, then
+ * puppyplace in orange and .ng in grey, on a see-through background; made from
+ * images/logo.png at 3028×437), else the site logo.
  * It needs the Images binding (wrangler.jsonc → "images"); without it, or if
  * stamping fails, the photo is saved unmarked rather than refused.
  */
 const WATERMARK_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const WATERMARK_SIZE = 0.45;    // logo width as a share of the photo's shorter side
-const WATERMARK_OPACITY = 0.35; // faded: visible, but the pet stays the subject
+const WATERMARK_SIZE = 0.7;     // mark width as a share of the photo's width
+const WATERMARK_OPACITY = 0.45; // faded: visible, but the pet stays the subject
 const WATERMARK_ASSET = '/images/watermark.png';
 
 let watermarkLogo = null; // the logo's bytes, kept while this Worker instance lives
@@ -2029,13 +2371,30 @@ const WATERMARK_SUFFIX = '-wm';
 const isWatermarked = (file) => /-wm\.[a-z]+$/i.test(file);
 const markedName = (base, marked, ext) => `${base}${marked ? WATERMARK_SUFFIX : ''}.${ext}`;
 
+// A JPEG's width from its own header; null when it is not a plain JPEG, or has
+// Exif data (which may say to turn it on its side), for Images to measure.
+function jpegWidth(b) {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < b.length && b[i] === 0xff) {
+    const marker = b[i + 1];
+    if (marker === 0xe1) return null;
+    // Start of frame: length (2), precision (1), height (2), width (2).
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return (b[i + 7] << 8) | b[i + 8] || null;
+    const length = (b[i + 2] << 8) | b[i + 3];
+    if (length < 2) return null;
+    i += 2 + length;
+  }
+  return null;
+}
+
 async function watermarkPhoto(env, bytes, type) {
   if (!env.IMAGES || !WATERMARK_TYPES.has(type)) return { bytes, marked: false };
   try {
     const logo = await watermarkLogoBytes(env);
-    const info = await env.IMAGES.info(bytesStream(bytes));
-    const side = Math.min(info.width || 1000, info.height || 1000);
-    const width = Math.max(80, Math.round(side * WATERMARK_SIZE));
+    // Read here when it can be: each Images call counts towards the request's limit.
+    const photoWidth = jpegWidth(bytes) ?? (await env.IMAGES.info(bytesStream(bytes))).width;
+    const width = Math.max(120, Math.round((photoWidth || 1000) * WATERMARK_SIZE));
     const out = await env.IMAGES.input(bytesStream(bytes))
       .draw(env.IMAGES.input(bytesStream(logo)).transform({ width }), { opacity: WATERMARK_OPACITY })
       .output({ format: type, quality: 88 });
@@ -2121,6 +2480,272 @@ async function watermarkPet(env, ctx, id) {
   return { id, marked: swap.size, failed: failures.length, ...(failures.length ? { error: failures[0] } : {}) };
 }
 
+/* ── STILL AVAILABLE ─────────────────────────────────────────────────────
+ * Each live, unsold listing's seller gets a WhatsApp message one week after it
+ * was posted, then two weeks, three weeks and so on: is it still available,
+ * and a one-tap link to their listings to mark it sold or change it.
+ * pets.availability_week is the last week asked about (supabase/
+ * availability_featured.sql). Runs in the hourly job, only from
+ * AVAILABILITY_FROM to AVAILABILITY_TO in Lagos, so nobody is messaged at
+ * night: a listing whose week comes up overnight is asked about in the
+ * morning. At most AVAILABILITY_BATCH a run (a log-in link, the message and
+ * the mark each); the photo check then takes a smaller batch, so both stay
+ * within the Workers free plan's 50 subrequests a run.
+ */
+// Asked only between these hours in Lagos, in the hourly run (PHOTO_CHECK_CRON).
+const AVAILABILITY_FROM = 9;
+const AVAILABILITY_TO = 18;
+const AVAILABILITY_BATCH = 8; // 3 subrequests each, plus 2
+const lagosHour = (now = Date.now()) => new Date(now + 3600e3).getUTCHours(); // Lagos is UTC+1, no summer time
+const WEEK_MS = 7 * 864e5;
+
+function stillAvailableMessage(pet, weeks, manageUrl) {
+  const what = pet.listing_type === 'adoption' ? 'still looking for a home' : 'still available';
+  const sold = pet.listing_type === 'adoption' ? 'adopted' : 'sold';
+  return [
+    `🐾 Hi${pet.breeder ? ` ${String(pet.breeder).split(/\s+/)[0]}` : ''}! Your *${pet.breed || pet.type || 'pet'}* has been on PuppyPlace for ${weeks === 1 ? 'a week' : `${weeks} weeks`}. Is it ${what}?`,
+    pet.slug ? `${SITE}/pets/${pet.slug}` : null,
+    '',
+    `• ${sold === 'sold' ? 'Sold' : 'Adopted'}? Tap *Mark as ${sold}* so buyers stop asking.`,
+    '• Price, age, photos or details changed? Tap *Edit* to update them.',
+    manageUrl ? `Your listings: ${manageUrl}` : `Your listings: ${SITE}/my-listings.html`,
+    '',
+    "Still available and nothing's changed? Then there's nothing to do 👍",
+  ].filter((l) => l !== null).join('\n');
+}
+
+async function askStillAvailable(env, now = Date.now()) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
+  const pr = await sbJson(env, 'pets?active=eq.true&sold_at=is.null&select=id,slug,breed,type,breeder,listing_type,whatsapp,created_at,availability_week&order=created_at.asc&limit=2000');
+  if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
+  const due = pr.body
+    .map((p) => ({ p, weeks: Math.floor((now - Date.parse(p.created_at)) / WEEK_MS) }))
+    .filter(({ p, weeks }) => weeks >= 1 && weeks > (Number(p.availability_week) || 0));
+  if (!due.length) return { asked: 0, left: 0 };
+  const batch = due.slice(0, AVAILABILITY_BATCH);
+  // The number the listing was sent from (WhatsApp-confirmed) when known, else the one buyers are given.
+  const ids = batch.map(({ p }) => encodeURIComponent(String(p.id)));
+  const ow = await sbJson(env, `pet_owners?pet_id=in.(${ids.join(',')})&select=pet_id,phone`);
+  const ownerOf = new Map((ow.ok && Array.isArray(ow.body) ? ow.body : []).map((o) => [String(o.pet_id), o.phone]));
+  let asked = 0;
+  for (const { p, weeks } of batch) {
+    const phone = ownerOf.get(String(p.id)) || phoneDigits(p.whatsapp);
+    // Marked first: a message that fails is not sent again every hour.
+    await sbJson(env, `pets?id=eq.${encodeURIComponent(String(p.id))}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ availability_week: weeks }) });
+    if (!phone) continue;
+    let link = null;
+    if (env.ADMIN_TOKEN_SECRET) link = await makeLoginLink(env, phone).catch(() => null);
+    if (await sendWhatsApp(env, { phone, text: stillAvailableMessage(p, weeks, link) })) asked++;
+  }
+  return { asked, left: due.length - batch.length };
+}
+
+/* ── DOUBLE LISTINGS ─────────────────────────────────────────────────────
+ * Every hour, pet photos not fingerprinted yet get a fingerprint: a 64-bit
+ * difference hash (dHash) of a 9×8 greyscale copy, made by wsrv.nl from the
+ * stored photo. It stays nearly the same when a photo is resized or
+ * recompressed (as WhatsApp does), so the same photo sent again matches even
+ * though the file differs. Photos of listings waiting for approval go first.
+ * A listing with a photo that matches one on an older listing gets
+ * photo_dupes (shown in Admin → Pets), and the owner is told on WhatsApp when
+ * it is still waiting for approval. At most PHOTO_CHECK_BATCH photos a run,
+ * within the Workers free plan's 50 subrequests; the older photos are done
+ * over the first runs. Table: supabase/photo_hashes.sql.
+ */
+const PHOTO_CHECK_CRON = '41 * * * *';
+const PHOTO_CHECK_BATCH = 25;
+const PHOTO_CHECK_BATCH_DAY = 15; // when the still-available check ran first
+// Fingerprints this close (of 64 bits) are the same photo. The same photo sent
+// again differs by 0–3 bits (a stored photo carries the watermark, one sent in
+// does not); different photos by 25 or more.
+const PHOTO_MATCH_BITS = 6;
+
+// A tiny PNG (8-bit or less, any colour type, as wsrv.nl writes it) → greyscale
+// values, row by row.
+async function decodeTinyPng(buf) {
+  const bytes = new Uint8Array(buf);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0) !== 0x89504e47) throw new Error('not a PNG');
+  let p = 8, w = 0, h = 0, depth = 0, ctype = 0, plte = null;
+  const idat = [];
+  while (p + 8 <= bytes.length) {
+    const len = dv.getUint32(p);
+    const type = String.fromCharCode(...bytes.subarray(p + 4, p + 8));
+    const data = bytes.subarray(p + 8, p + 8 + len);
+    if (type === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); depth = data[8]; ctype = data[9]; if (data[12]) throw new Error('interlaced PNG'); }
+    else if (type === 'PLTE') plte = data.slice();
+    else if (type === 'IDAT') idat.push(data.slice());
+    else if (type === 'IEND') break;
+    p += 12 + len;
+  }
+  const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ctype];
+  if (!w || !h || !ch || depth > 8) throw new Error('unsupported PNG');
+  const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const bpp = Math.max(1, (ch * depth) >> 3); // bytes per pixel, for the filters
+  const stride = Math.ceil((w * ch * depth) / 8);
+  const lines = new Uint8Array(stride * h);
+  let prev = new Uint8Array(stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    const src = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const cur = lines.subarray(y * stride, (y + 1) * stride);
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+      let add = 0;
+      if (f === 1) add = a; else if (f === 2) add = b; else if (f === 3) add = (a + b) >> 1;
+      else if (f === 4) { const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c); add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      cur[i] = (src[i] + add) & 255;
+    }
+    prev = cur;
+  }
+  const sample = (y, x, k) => {
+    // The k-th sample of pixel x on row y, unpacking sub-byte depths.
+    const bit = (x * ch + k) * depth;
+    const v = depth === 8 ? lines[y * stride + (bit >> 3)] : (lines[y * stride + (bit >> 3)] >> (8 - depth - (bit & 7))) & ((1 << depth) - 1);
+    return depth === 8 || ctype === 3 ? v : Math.round((v * 255) / ((1 << depth) - 1));
+  };
+  const grey = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (ctype === 3) { const i = sample(y, x, 0) * 3; grey.push(0.299 * plte[i] + 0.587 * plte[i + 1] + 0.114 * plte[i + 2]); }
+    else if (ch <= 2) grey.push(sample(y, x, 0));
+    else grey.push(0.299 * sample(y, x, 0) + 0.587 * sample(y, x, 1) + 0.114 * sample(y, x, 2));
+  }
+  return { w, h, grey };
+}
+
+// 9×8 greyscale values → the 64-bit difference hash, as 16 hex characters.
+function dHash({ w, h, grey }) {
+  if (w !== 9 || h !== 8) throw new Error(`expected 9×8, got ${w}×${h}`);
+  let bits = 0n;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits = (bits << 1n) | (grey[y * 9 + x] > grey[y * 9 + x + 1] ? 1n : 0n);
+  return bits.toString(16).padStart(16, '0');
+}
+
+function hashDistance(a, b) {
+  let x = BigInt('0x' + a) ^ BigInt('0x' + b), n = 0;
+  while (x) { n += Number(x & 1n); x >>= 1n; }
+  return n;
+}
+
+// A photo's fingerprint, from any public https link to it.
+async function fingerprintUrl(url) {
+  const r = await fetch(`https://wsrv.nl/?url=${encodeURIComponent(url)}&w=9&h=8&fit=fill&filt=greyscale&output=png`, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`thumbnail failed (${r.status})`);
+  return dHash(await decodeTinyPng(await r.arrayBuffer()));
+}
+const photoFingerprint = (env, path) => fingerprintUrl(`${env.SUPABASE_URL}/storage/v1/object/public/${IMG_BUCKET}/${path}`);
+const isFingerprint = (h) => typeof h === 'string' && /^[0-9a-f]{16}$/.test(h);
+
+// The fingerprints of every photo now on a listing, with that listing.
+async function listedFingerprints(env) {
+  const pr = await sbJson(env, 'pets?select=id,slug,breed,active,sold_at,image_url,image_urls&limit=3000');
+  if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
+  const hr = await sbJson(env, 'pet_photo_hashes?select=url,pet_id,hash&limit=20000');
+  if (!hr.ok) throw new Error(`could not list fingerprints (${hr.status})`);
+  const on = new Map();
+  for (const p of pr.body) for (const u of petPhotos(p)) if (!on.has(u)) on.set(u, p);
+  return hr.body.filter((h) => on.get(h.url) && String(on.get(h.url).id) === String(h.pet_id)).map((h) => ({ ...h, pet: on.get(h.url) }));
+}
+
+// The listing a fingerprint matches, closest first; null when none.
+function listedMatch(hash, listed) {
+  let best = null;
+  for (const l of listed) {
+    const d = hashDistance(hash, l.hash);
+    if (d <= PHOTO_MATCH_BITS && (!best || d < best.d)) best = { d, l };
+  }
+  if (!best) return null;
+  const p = best.l.pet;
+  return { pet_id: String(p.id), slug: p.slug || null, breed: p.breed || null, live: p.active !== false, sold: Boolean(p.sold_at), url: p.slug ? `${SITE}/pets/${p.slug}` : null };
+}
+
+// POST /api/seller-listings/photo-check { photos: [https links] } →
+// { results: [{ hash, match: { slug, breed, live, sold, url } | null } | { error }] }
+// The listing assistant asks this as soon as a seller has sent their photos, to
+// warn them, and sends the hashes back with the listing (photo_hashes).
+async function handleSellerPhotoCheck(request, env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !env.SELLER_API_KEY) return jsonResp({ error: 'Server not configured' }, 503);
+  const auth = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!safeEqual(auth, String(env.SELLER_API_KEY).trim())) return jsonResp({ error: 'Unauthorized' }, 401);
+  let b;
+  try { b = await request.json(); } catch { return jsonResp({ error: 'Body must be JSON' }, 400); }
+  const photos = (Array.isArray(b?.photos) ? b.photos : []).slice(0, MAX_PHOTOS * 2);
+  if (!photos.length) return jsonResp({ error: 'No photos' }, 400);
+  let listed;
+  try { listed = await listedFingerprints(env); } catch (err) { return jsonResp({ error: 'Photo check unavailable', details: [err.message] }, 503); }
+  const results = [];
+  for (const u of photos) {
+    let link;
+    try { link = new URL(String(u)); } catch { results.push({ error: 'not a link' }); continue; }
+    if (link.protocol !== 'https:') { results.push({ error: 'not an https link' }); continue; }
+    try { const hash = await fingerprintUrl(link.toString()); results.push({ hash, match: listedMatch(hash, listed) }); }
+    catch (err) { results.push({ error: err?.message || 'failed' }); }
+  }
+  return jsonResp({ ok: true, results }, 200);
+}
+
+async function checkPhotoDuplicates(env, limit = PHOTO_CHECK_BATCH) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
+  const pr = await sbJson(env, 'pets?select=id,slug,breed,active,created_at,image_url,image_urls,photo_dupes&order=created_at.desc&limit=3000');
+  if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
+  const hr = await sbJson(env, 'pet_photo_hashes?select=url,pet_id,hash&limit=20000');
+  if (!hr.ok) throw new Error(`could not list fingerprints (${hr.status}); run supabase/photo_hashes.sql`);
+  const pets = pr.body;
+  const byId = new Map(pets.map((p) => [String(p.id), p]));
+  // Each photo now on a listing, by its link; fingerprints of photos no longer on one are ignored.
+  const owner = new Map();
+  for (const p of pets) for (const u of petPhotos(p)) if (storedPhotoPath(env, u) && !owner.has(u)) owner.set(u, String(p.id));
+  const known = new Map(hr.body.filter((h) => owner.get(h.url) === String(h.pet_id)).map((h) => [h.url, h]));
+
+  const order = [...pets.filter((p) => p.active === false), ...pets.filter((p) => p.active !== false)];
+  const todo = [];
+  for (const p of order) for (const u of petPhotos(p)) {
+    const path = storedPhotoPath(env, u);
+    if (path && IMG_RESIZABLE.test(path) && !known.has(u) && owner.get(u) === String(p.id)) todo.push({ url: u, path, pet_id: String(p.id) });
+  }
+  const batch = todo.slice(0, limit);
+  const fresh = [];
+  for (const t of batch) {
+    try { fresh.push({ url: t.url, pet_id: t.pet_id, hash: await photoFingerprint(env, t.path) }); }
+    catch (err) { console.error('fingerprint failed:', t.path, err?.message ?? err); }
+  }
+  if (fresh.length) {
+    const ins = await sbJson(env, 'pet_photo_hashes?on_conflict=url', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(fresh) });
+    if (!ins.ok) throw new Error(`could not save fingerprints (${ins.status})`);
+  }
+
+  // A new photo matching one on an OLDER listing flags the newer listing.
+  const all = [...known.values(), ...fresh];
+  const older = (a, b) => (Date.parse(a.created_at) || 0) < (Date.parse(b.created_at) || 0) || (a.created_at === b.created_at && String(a.id) < String(b.id));
+  const found = new Map();
+  for (const f of fresh) {
+    const pet = byId.get(f.pet_id);
+    for (const o of all) {
+      if (o.pet_id === f.pet_id || hashDistance(o.hash, f.hash) > PHOTO_MATCH_BITS) continue;
+      const other = byId.get(String(o.pet_id));
+      if (!other || !older(other, pet)) continue;
+      const list = found.get(f.pet_id) ?? [];
+      if (!list.some((d) => d.pet_id === String(other.id))) list.push({ url: f.url, pet_id: String(other.id), slug: other.slug || null, breed: other.breed || null });
+      found.set(f.pet_id, list);
+    }
+  }
+  let flagged = 0;
+  for (const [id, list] of found) {
+    const pet = byId.get(id);
+    const before = Array.isArray(pet.photo_dupes) ? pet.photo_dupes : [];
+    const merged = [...before, ...list.filter((d) => !before.some((b) => b.pet_id === d.pet_id))];
+    if (merged.length === before.length) continue;
+    const up = await sbJson(env, `pets?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photo_dupes: merged }) });
+    if (!up.ok) { console.error('could not flag pet', id, up.status); continue; }
+    flagged++;
+    if (pet.active === false) {
+      const others = list.map((d) => `*${d.breed || 'a pet'}*${d.slug ? ` (${SITE}/pets/${d.slug})` : ''}`).join(', ');
+      await sendWhatsApp(env, { to: 'owner', text: `📸 Possible double listing: the new *${pet.breed || 'pet'}* listing waiting for approval uses a photo already on ${others}. Check before approving: Admin → Pets.` });
+    }
+  }
+  return { hashed: fresh.length, flagged, left: Math.max(0, todo.length - batch.length) };
+}
+
 // POST /api/admin/watermark-photos { token, action: 'list' } → { pets: [ids], photos }
 //                                  { token, action: 'mark', ids: [one id] } → results
 // One listing per request: up to 6 photos is ~30 subrequests (fetch, Images
@@ -2196,20 +2821,94 @@ async function handleAdminShrink(request, env) {
   return jsonResp({ ok: true, results }, 200);
 }
 
-/* ── OLD SOCIAL VIDEOS ──────────────────────────────────────────────────
- * n8n's "PuppyPlace Video Posting" saves each video to the puppy-videos bucket
- * only so Facebook, Instagram, WhatsApp and Gemini can fetch it, which they do
- * within minutes. Nothing on the site shows them, so every night videos older
- * than VIDEO_KEEP_DAYS are deleted (the video_posts rows stay as a record).
+/* ── SOCIAL VIDEOS ──────────────────────────────────────────────────────
+ * n8n's "PuppyPlace Video Posting" stores each video only so Facebook,
+ * Instagram, WhatsApp and Gemini can fetch it, which they do within minutes.
+ * Each video is downloaded several times, which used up Supabase's 5 GB of
+ * egress, so since Dec 2026 they live in Cloudflare R2 (the VIDEOS binding,
+ * bucket puppyplace-videos), where downloads are free:
+ *   PUT /api/videos/<name>   n8n uploads; Authorization: Bearer <Supabase service key>
+ *   GET /videos/<name>       public link handed to the social sites
+ * Nothing on the site shows them, so every night videos older than
+ * VIDEO_KEEP_DAYS are deleted from R2 and from the old Supabase bucket
+ * (the video_posts rows stay as a record).
  */
 const VIDEO_BUCKET = 'puppy-videos';
 const VIDEO_KEEP_DAYS = 3;
+const VIDEO_NAME = /^[\w\-.:+@ ]{1,200}$/;
+
+function videoName(url, prefix) {
+  let name;
+  try { name = decodeURIComponent(url.pathname.slice(prefix.length)); } catch { return null; }
+  return VIDEO_NAME.test(name) && !name.includes('..') ? name : null;
+}
+
+async function handleVideoUpload(request, url, env) {
+  if (!env.VIDEOS || !env.SUPABASE_SERVICE_KEY) return jsonResp({ error: 'Server not configured' }, 503);
+  const auth = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!safeEqual(auth, String(env.SUPABASE_SERVICE_KEY).trim())) return jsonResp({ error: 'Unauthorized' }, 401);
+  const name = videoName(url, '/api/videos/');
+  if (!name) return jsonResp({ error: 'Bad file name' }, 400);
+  const type = request.headers.get('Content-Type') || 'video/mp4';
+  if (!/^video\//.test(type)) return jsonResp({ error: 'Only videos' }, 415);
+  const obj = await env.VIDEOS.put(name, request.body, { httpMetadata: { contentType: type } });
+  return jsonResp({ ok: true, size: obj?.size ?? null, url: `https://puppyplace.ng/videos/${encodeURIComponent(name)}` }, 200);
+}
+
+async function handleVideo(request, url, env) {
+  const name = env.VIDEOS && videoName(url, '/videos/');
+  if (!name) return new Response('Not found', { status: 404 });
+  const obj = await env.VIDEOS.get(name, { range: request.headers, onlyIf: request.headers });
+  if (!obj) return new Response('Not found', { status: 404 });
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set('ETag', obj.httpEtag);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Cache-Control', 'public, max-age=86400');
+  headers.set('X-Robots-Tag', 'noindex');
+  if (!('body' in obj) || !obj.body) return new Response(null, { status: 304, headers });
+  let status = 200;
+  if (obj.range && request.headers.has('Range')) {
+    const start = obj.range.offset ?? 0;
+    const len = obj.range.length ?? obj.size - start;
+    headers.set('Content-Range', `bytes ${start}-${start + len - 1}/${obj.size}`);
+    headers.set('Content-Length', String(len));
+    status = 206;
+  } else {
+    headers.set('Content-Length', String(obj.size));
+  }
+  return new Response(request.method === 'HEAD' ? null : obj.body, { status, headers });
+}
+
+async function deleteOldR2Videos(env, cutoff) {
+  if (!env.VIDEOS) return { deleted: 0, bytes: 0, kept: 0 };
+  let deleted = 0, bytes = 0, kept = 0, cursor;
+  do {
+    const page = await env.VIDEOS.list({ cursor, limit: 1000 });
+    const old = page.objects.filter((o) => o.uploaded.getTime() < cutoff);
+    kept += page.objects.length - old.length;
+    if (old.length) {
+      await env.VIDEOS.delete(old.map((o) => o.key));
+      deleted += old.length;
+      bytes += old.reduce((n, o) => n + o.size, 0);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return { deleted, bytes, kept };
+}
 
 async function deleteOldVideos(env, now = Date.now()) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
+  const cutoff = now - VIDEO_KEEP_DAYS * 864e5;
+  const r2 = await deleteOldR2Videos(env, cutoff);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return r2;
+  const sb = await deleteOldSupabaseVideos(env, cutoff).catch((err) => { console.error('old Supabase videos:', err?.message ?? err); return { deleted: 0, bytes: 0, kept: 0 }; });
+  return { deleted: r2.deleted + sb.deleted, bytes: r2.bytes + sb.bytes, kept: r2.kept + sb.kept };
+}
+
+// The bucket used before R2; empty once its last videos are three days old.
+async function deleteOldSupabaseVideos(env, cutoff) {
   const key = env.SUPABASE_SERVICE_KEY;
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-  const cutoff = now - VIDEO_KEEP_DAYS * 864e5;
   const old = [];
   let kept = 0;
   for (let offset = 0; ; offset += 1000) {
@@ -2306,9 +3005,20 @@ async function handleAdminData(request, env) {
 // GET /api/pets → live pets for the home page; "contact" says whether the seller can be reached
 async function handlePublicPets(env) {
   if (!env.SUPABASE_URL) return jsonResp({ error: 'Server not configured' }, 503);
-  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&limit=500&select=${PET_LIST_FIELDS},created_at,whatsapp`);
+  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&limit=500&select=${PET_LIST_FIELDS},created_at,whatsapp`, { edgeCache: EDGE_READ_SECONDS });
   if (!r.ok) return jsonResp({ error: 'Could not load pets' }, 502);
-  const pets = availableFirst(r.body).map(({ whatsapp, ...p }) => ({ ...p, contact: !p.sold_at && Boolean(String(whatsapp || '').replace(/\D/g, '')) }));
+  // Each pet carries its breed (as the breed pages file it), so the homepage can
+  // group listings by breed and link each group to that breed's page.
+  const pets = availableFirst(r.body).map(({ whatsapp, ...p }) => {
+    const b = petBreedOf(p);
+    return {
+      ...p,
+      contact: !p.sold_at && Boolean(String(whatsapp || '').replace(/\D/g, '')),
+      breed_slug: b ? b.slug : null,
+      breed_name: b ? b.name : null,
+      breed_page: b ? petsPagePath(null, null, false, b) : null,
+    };
+  });
   return new Response(viaCdn(JSON.stringify({ pets })), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } });
 }
 
@@ -2338,7 +3048,7 @@ function productImages(p) {
 
 async function handleMetaShopFeed(env) {
   if (!env.SUPABASE_URL) return new Response('Server not configured', { status: 503 });
-  const r = await sbJson(env, 'shop_products?active=eq.true&select=id,name,slug,description,brand,price,original_price,image_url,category,pet_type&order=name.asc&limit=5000');
+  const r = await sbJson(env, 'shop_products?active=eq.true&select=id,name,slug,description,brand,price,original_price,image_url,category,pet_type&order=name.asc&limit=5000', { edgeCache: 3600 });
   if (!r.ok) return new Response('Could not load products', { status: 502 });
   const money = (n) => `${Number(n).toFixed(2)} NGN`;
   const head = ['id', 'title', 'description', 'availability', 'condition', 'price', 'sale_price', 'link', 'image_link', 'additional_image_link', 'brand', 'product_type'];
@@ -2406,7 +3116,7 @@ async function handleAdminPets(request, env) {
     const r = await sbJson(env, 'pets?select=*&order=created_at.desc&limit=2000');
     return r.ok ? jsonResp({ ok: true, pets: r.body }, 200) : fail(r, 'Could not load pets');
   }
-  if (!['get', 'save', 'set_active', 'set_sold', 'delete'].includes(b.action)) return jsonResp({ error: 'Unknown action' }, 400);
+  if (!['get', 'save', 'set_active', 'set_sold', 'set_featured', 'delete'].includes(b.action)) return jsonResp({ error: 'Unknown action' }, 400);
   if (b.action !== 'save' && !id) return jsonResp({ error: 'Which pet?' }, 400);
 
   if (b.action === 'get') {
@@ -2425,6 +3135,13 @@ async function handleAdminPets(request, env) {
   if (b.action === 'delete') {
     const r = await sbJson(env, `pets?id=eq.${id}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
     return r.ok ? jsonResp({ ok: true }, 200) : fail(r, 'Could not delete the pet');
+  }
+  // { days }: featured for that many days from now (0 stops it).
+  if (b.action === 'set_featured') {
+    const days = Math.max(0, Math.min(365, Math.round(Number(b.days) || 0)));
+    const until = days ? new Date(Date.now() + days * 864e5).toISOString() : null;
+    const r = await sbJson(env, `pets?id=eq.${id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ featured_until: until }) });
+    return r.ok ? jsonResp({ ok: true, featured_until: until }, 200) : fail(r, 'Could not change the pet');
   }
 
   // save: only the fields the admin form edits
@@ -2554,7 +3271,7 @@ async function handleSellerListingStatus(request, url, env) {
     pending: slugs.filter((x) => found.get(x) === false),
     missing: slugs.filter((x) => !found.has(x)),
     // The store's own pages, for Vendwyze to put in the "your pet is live" message
-    socials: PET_FOOTER_SOCIALS.filter((s) => s.url).map(({ name, url }) => ({ name, url })),
+    socials: PET_FOOTER_SOCIALS.filter((s) => s.url && !s.off).map(({ name, url }) => ({ name, url })),
     // Admin → Pets: whether newly approved pets are posted to Facebook and Instagram
     social_posting: social,
   }, 200);
@@ -2806,7 +3523,7 @@ const PET_BREEDS = [
   };
 });
 
-const PET_LIST_FIELDS = 'id,slug,breed,name,breeder,type,listing_type,pedigree,price,age,specs,location,image_url,image_urls,dewormed,vaccinated,sold_at';
+const PET_LIST_FIELDS = 'id,slug,breed,name,breeder,type,listing_type,pedigree,price,age,specs,location,image_url,image_urls,dewormed,vaccinated,sold_at,featured_until';
 const PETS_PER_LIST_JSONLD = 60;
 // A city page needs this many listings before search engines are asked to index it
 const CITY_PAGE_MIN = 2;
@@ -2849,7 +3566,7 @@ function matchBreedPage(pathname) {
 }
 
 async function getLivePets(env) {
-  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&select=${PET_LIST_FIELDS},created_at`);
+  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&select=${PET_LIST_FIELDS},created_at`, { edgeCache: EDGE_READ_SECONDS });
   if (!r.ok) throw new Error(`pets ${r.status}`);
   return Array.isArray(r.body) ? availableFirst(r.body) : [];
 }
@@ -2977,7 +3694,7 @@ async function servePetsPage(page, env, asData = false) {
   } else if (isMain) {
     title = 'Pets for Sale in Nigeria – Buy & Sell Dogs, Cats & More | PuppyPlace.ng';
     h1 = 'Find Your Perfect Pet<br/>in <span>Nigeria</span>';
-    sub = 'Buy, sell or adopt healthy dogs, cats, birds, rabbits and more from trusted breeders across Nigeria.';
+    sub = 'Buy, sell or adopt dogs, cats, birds, rabbits and more from breeders and owners across Nigeria.';
   } else {
     const lead = `${kind.title} for Sale in ${place}`;
     title = city
@@ -2987,10 +3704,10 @@ async function servePetsPage(page, env, asData = false) {
         : `${lead} – Buy or Sell ${kind.one === 'fish' ? 'Fish' : `a ${kind.one[0].toUpperCase()}${kind.one.slice(1)}`} | PuppyPlace.ng`;
     h1 = `${esc(kind.title)} for Sale<br/>in <span>${esc(place)}</span>`;
     sub = kind.type === 'other'
-      ? `Buy guinea pigs, reptiles and other pets from trusted owners ${inPlace}. Chat with sellers directly on WhatsApp.`
+      ? `Buy guinea pigs, reptiles and other pets from owners ${inPlace}. Chat with sellers directly on WhatsApp.`
       : kind.type
-        ? `Buy healthy ${kind.many}${kind.young ? ` and ${kind.young}` : ''} from trusted breeders and owners ${inPlace}. Chat with sellers directly on WhatsApp.`
-        : `Buy, sell or adopt healthy dogs, cats, birds, rabbits and more from trusted sellers ${inPlace}.`;
+        ? `Buy ${kind.many}${kind.young ? ` and ${kind.young}` : ''} from breeders and owners ${inPlace}. Chat with sellers directly on WhatsApp.`
+        : `Buy, sell or adopt dogs, cats, birds, rabbits and more from sellers ${inPlace}.`;
   }
   const countWords = count === 1 ? `1 ${breed ? breed.one : kind.type === 'other' ? 'pet' : kind.one}` : `${count} ${many}`;
   const adoptN = available.filter(p => p.listing_type === 'adoption').length;
@@ -3121,7 +3838,7 @@ async function servePetsPage(page, env, asData = false) {
       <p>${buyIntro}</p>
       ${info && city ? `<h2>About the ${esc(breed.name)}</h2><p>${esc(info.about)}</p><p><a href="${guidePath}#breed-guide">Read the full ${esc(breed.name)} breed guide</a>: size, temperament, care, health and keeping ${esc(aOrAn(breed.one))} in Nigeria.</p>` : ''}
       ${guide ? `<h2>About the ${esc(breed.name)}</h2>${guideParas(guide)}<p><em>A general guide to the breed, not a promise about any one ${esc(breed.animal)}.</em></p>` : ''}
-      <p>Every listing is checked by PuppyPlace before it goes live. Open a listing to see its photos, age and health details, then chat with the seller directly on WhatsApp. Always see the pet and its health records first, and never pay any money, not even a deposit, before you have seen it.</p>
+      <p>PuppyPlace is a listing platform: we look over each listing before it goes live, but we don’t own, inspect or guarantee any pet, and every deal is between you and the seller (<a href="/terms.html#s9">Terms</a>). Open a listing to see its photos, age and health details, then chat with the seller directly on WhatsApp. Always see the pet and its health records first, and never pay any money, not even a deposit, before you have seen it.</p>
       <h2>Sell your ${esc(one)} on PuppyPlace</h2>
       <p>Listing is free. Send the breed, age, price, location and a few clear photos on WhatsApp, and we publish your listing after a quick check. Buyers across Nigeria contact you directly, with no middleman.</p>
       <div class="seo-ctas">
@@ -3294,9 +4011,9 @@ const petChanged = p => newestDate(p.updated_at, p.created_at, p.sold_at);
 async function servePetPage(slug, env) {
   if (!env.SUPABASE_URL) return html(petErrorPage('Server not configured.'), 503);
   try {
-    const res = await fetch(
+    const res = await edgeRead(
       `${env.SUPABASE_URL}/rest/v1/pets?slug=eq.${encodeURIComponent(slug)}&active=eq.true&select=*`,
-      { headers: sbHeaders(env) }
+      sbHeaders(env)
     );
     const rows = await res.json();
     if (!rows || !rows.length) return html(petNotFoundPage(), 404);
@@ -3339,10 +4056,13 @@ function petErrorPage(msg) {
 }
 
 // Social profiles shown in the pet page footer
+// off: true greys an account out in footers and leaves it out of what the
+// WhatsApp assistant posts. pp-socials.js has the same list for the browser.
 const PET_FOOTER_SOCIALS = [
-  { name: 'Facebook',  url: 'https://www.facebook.com/puppyplace_ng', icon: '<path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v7h4v-7h3l.5-4h-3.5V9c0-.6.4-1 1-1Z" fill="currentColor"/>' },
-  { name: 'Instagram', url: 'https://www.instagram.com/puppyplace_ng', icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/>' },
+  { name: 'Facebook',  url: 'https://www.facebook.com/thepuppyplace.ng', icon: '<path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v7h4v-7h3l.5-4h-3.5V9c0-.6.4-1 1-1Z" fill="currentColor"/>' },
+  { name: 'Instagram', url: 'https://www.instagram.com/puppyplace_ng', off: true, icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/>' },
   { name: 'TikTok',    url: 'https://www.tiktok.com/@puppyplace.ng', icon: '<path d="M16.6 2h-3.4v13.4a2.9 2.9 0 1 1-2.1-2.8V9.1a6.4 6.4 0 1 0 5.5 6.3V8.6a8 8 0 0 0 4.4 1.3V6.5a4.5 4.5 0 0 1-4.4-4.5Z" fill="currentColor"/>' },
+  { name: 'X',         url: 'https://x.com/puppyplaceng', icon: '<path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.3l-4.9-6.4L5.2 21H2.1l7.3-8.3L1.8 3h6.4l4.4 5.9L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z" fill="currentColor"/>' },
 ];
 
 // The pets table has no gender, colour or litter-size columns; sellers put
@@ -3381,6 +4101,25 @@ function postedLabel(iso) {
   return `${day}, ${time}`;
 }
 
+// Puppies and kittens under YOUNG_PUPPY_WEEKS today (the age given when listed,
+// plus the time since) get advice for buyers: they should stay with their
+// mother until MOTHER_WEEKS. The WhatsApp listing assistant gives sellers the
+// same advice.
+const YOUNG_PUPPY_WEEKS = 5;
+const MOTHER_WEEKS = 6;
+function youngPuppyNote(p, weeksListed, sold, now = Date.now()) {
+  if (sold || !['Dog', 'Cat'].includes(p.type) || weeksListed == null) return '';
+  const [one, many] = p.type === 'Cat' ? ['kitten', 'Kittens'] : ['puppy', 'Puppies'];
+  const listed = Date.parse(p.created_at || '');
+  const since = Number.isFinite(listed) ? Math.max(0, (now - listed) / (7 * 864e5)) : 0;
+  const weeks = weeksListed + since;
+  if (weeks >= YOUNG_PUPPY_WEEKS) return '';
+  const ready = new Date(now + (MOTHER_WEEKS - weeks) * 7 * 864e5);
+  const date = ready.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' });
+  const age = weeks < 1 ? 'less than a week' : `about ${Math.floor(weeks)} week${Math.floor(weeks) === 1 ? '' : 's'}`;
+  return `<div class="pg-young" role="note"><b>🍼 This ${one} is still very young</b>It's ${age} old. ${many} should stay with their mother until they're at least ${MOTHER_WEEKS} weeks old, so don't take this one home before then (around ${esc(date)}). You can still contact the seller now to ask questions or reserve it.</div>`;
+}
+
 function renderPetPage(p, guide = null, env = {}) {
   const postedText = postedLabel(p.created_at);
   const postedHtml = postedText ? `<div class="posted"><time datetime="${esc(new Date(p.created_at).toISOString())}">Posted ${esc(postedText)}</time></div>` : '';
@@ -3403,6 +4142,7 @@ function renderPetPage(p, guide = null, env = {}) {
   const petInfo = petBreed ? BREED_GUIDES[petBreed.slug] || null : null;
   const litterN  = Number((String(p.specs || '').match(/\b(\d{1,2})\s*(?:pups?|puppies|kittens?)\b/i) || [])[1] || 0);
   const weeks    = ageWeeks(p.age);
+  const youngHtml = youngPuppyNote(p, weeks, sold);
   const youngTitle = weeks !== null && weeks < 52
     ? ({ Dog: litterN > 1 ? 'Puppies' : 'Puppy', Cat: litterN > 1 ? 'Kittens' : 'Kitten' }[p.type] || '')
     : '';
@@ -3494,11 +4234,13 @@ function renderPetPage(p, guide = null, env = {}) {
         ${stampHtml}
         <button class="pg-heart" id="pgHeart" aria-label="Save pet" aria-pressed="false">${I.heart}</button>
         <span class="pg-badge${isAdopt ? ' adopt' : ''}${sold ? ' sold' : ''}">${sold ? soldLabel : isAdopt ? 'Adoption' : 'For Sale'}</span>
+        ${isFeatured(p) ? '<span class="pg-feat">⭐ Featured</span>' : ''}
+        <span class="pg-ptag main" id="pgParentTag"${PARENT_PHOTO.test(imgs[0]) ? '' : ' hidden'}>The parents</span>
         ${imgs.length > 1 ? `<button class="pg-arrow l" onclick="pgNav(-1)" aria-label="Previous photo">${I.left}</button><button class="pg-arrow r" onclick="pgNav(1)" aria-label="Next photo">${I.right}</button>` : ''}
       </div>
       ${imgs.length > 1 ? `<div class="pg-thumbs-row">
         <button class="pg-tarrow" onclick="pgThumbs(-1)" aria-label="Scroll photos left">${I.left}</button>
-        <div class="pg-thumbs" id="pgThumbs">${imgs.map((u, i) => `<button class="pg-thumb${i === 0 ? ' on' : ''}" onclick="pgGo(${i})" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"/></button>`).join('')}</div>
+        <div class="pg-thumbs" id="pgThumbs">${imgs.map((u, i) => `<button class="pg-thumb${i === 0 ? ' on' : ''}" onclick="pgGo(${i})" aria-label="Photo ${i + 1}${PARENT_PHOTO.test(u) ? ', the parents' : ''}"><img src="${esc(u)}" alt="" loading="lazy"/>${PARENT_PHOTO.test(u) ? '<span class="pg-ptag">Parent</span>' : ''}</button>`).join('')}</div>
         <button class="pg-tarrow" onclick="pgThumbs(1)" aria-label="Scroll photos right">${I.right}</button>
       </div>` : ''}`
     : `<div class="pg-main pg-emoji${sold ? ' sold' : ''}" style="background:${bg}">${emoji}
@@ -3546,10 +4288,11 @@ function renderPetPage(p, guide = null, env = {}) {
     ? `<div class="pg-sold-note">This ${esc(youngWord)} has been ${soldLabel.toLowerCase()}.</div>
        <a class="btn-ask" href="${esc(petsPagePath(petKind, null, isAdopt))}">${I.chat}See other ${esc(petKind.type ? petKind.many : 'pets')} ${isAdopt ? 'for adoption' : 'for sale'}</a>`
     : wa
-    ? `<button type="button" class="btn-wa" data-pp-contact="whatsapp" ${contactData}>${I.wa}Contact on WhatsApp</button>
+    ? `${youngHtml}<button type="button" class="btn-wa" data-pp-contact="whatsapp" ${contactData}>${I.wa}Contact on WhatsApp</button>
        <button type="button" class="btn-ask" data-pp-contact="message" ${contactData}>${I.chat}Send a message</button>
-       <p class="cta-note">Sign in once with your WhatsApp number. Messages here keep your number private.</p>`
-    : `<a class="btn-ask" href="/contact.html">${I.chat}Ask a question</a>`;
+       <p class="cta-note">Sign in once with your WhatsApp number. Messages here keep your number private.</p>
+       <p class="cta-note pg-liab">PuppyPlace doesn’t own or sell this ${esc(youngWord)}. Any deal is between you and the seller, at your own risk. <a href="/terms.html#s9">Terms</a></p>`
+    : `${youngHtml}<a class="btn-ask" href="/contact.html">${I.chat}Ask a question</a>`;
 
   const socials = PET_FOOTER_SOCIALS.filter(s => s.url);
   const year = new Date().getUTCFullYear();
@@ -3561,6 +4304,7 @@ function renderPetPage(p, guide = null, env = {}) {
   function show(){
     if(!img)return;
     img.src=imgs[idx];
+    var pt=document.getElementById('pgParentTag');if(pt)pt.hidden=!/-parent-\\d+(?:-wm)?\\.[a-z]+(?:\\?|$)/i.test(imgs[idx]);
     var th=document.querySelectorAll('.pg-thumb');
     th.forEach(function(t,i){t.classList.toggle('on',i===idx);});
     if(th[idx])th[idx].scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
@@ -3640,6 +4384,8 @@ svg{flex-shrink:0}
 .pg-stamp{position:absolute;top:50%;left:50%;z-index:2;transform:translate(-50%,-50%) rotate(-14deg);border:4px solid #d32f2f;color:#d32f2f;background:rgba(255,255,255,.88);font-size:42px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;padding:6px 22px;border-radius:10px;pointer-events:none}
 .pg-badge.sold,.info-badge.sold,.pg-badge.adopt.sold,.info-badge.adopt.sold{background:#6b7280;color:#fff}
 .pg-price.sold{color:#9ca3af}
+.pg-young{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:12px;padding:14px 16px;margin-bottom:14px;font-size:14px;line-height:1.55}
+.pg-young b{display:block;font-size:15px;font-weight:900;margin-bottom:2px}
 .pg-sold-note{background:#f3f4f6;color:#374151;font-weight:800;border-radius:10px;padding:14px 16px;margin-bottom:12px;text-align:center}
 .pg-main img{width:100%;height:100%;object-fit:cover;display:block}
 .pg-emoji{display:flex;align-items:center;justify-content:center;font-size:110px}
@@ -3650,6 +4396,10 @@ svg{flex-shrink:0}
 .pg-badge.adopt{background:var(--green)}
 .pg-arrow{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;border:none;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .pg-arrow.l{left:8px}.pg-arrow.r{right:8px}
+.pg-feat{position:absolute;left:14px;bottom:14px;font-size:12.5px;font-weight:800;padding:5px 12px;border-radius:999px;background:#f5b400;color:#3b2a00;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.pg-thumb{position:relative}
+.pg-ptag{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:10px;font-weight:800;border-radius:4px;padding:2px 5px;line-height:1.2}
+.pg-ptag.main{left:auto;right:14px;bottom:14px;font-size:12.5px;padding:5px 10px;border-radius:999px}
 .pg-thumbs-row{display:flex;align-items:center;gap:10px;margin-top:14px}
 .pg-tarrow{width:32px;height:32px;border-radius:50%;border:none;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.12);flex-shrink:0}
 .pg-thumbs{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;padding:2px}
@@ -3680,6 +4430,8 @@ svg{flex-shrink:0}
 .btn-wa,.btn-ask{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:50px;border-radius:50px;font:700 16px 'Nunito',sans-serif;border:0;cursor:pointer;transition:all .2s}
 .btn-wa:disabled,.btn-ask:disabled{opacity:.6;cursor:wait}
 .cta-note{margin:-12px 0 22px;font-size:12.5px;color:#868686;text-align:center;line-height:1.5}
+.cta-note.pg-liab{margin-top:-14px}.cta-note a,.liab a{color:inherit;text-decoration:underline}
+.liab{margin:16px 0 0;font-size:12.5px;color:#6b6b6b;line-height:1.6}
 .btn-wa{background:#22c35e;color:#fff;margin-bottom:12px}
 .btn-wa:hover{background:#1aa850}
 .btn-ask{border:1.5px solid var(--orange);color:var(--orange);background:#fff;margin-bottom:22px}
@@ -3724,6 +4476,7 @@ svg{flex-shrink:0}
 .f-social{display:flex;gap:12px;min-width:160px;justify-content:flex-end}
 .f-social a{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;color:#fff}
 .f-social a:hover{background:var(--orange)}
+.f-social .pp-soc-off{opacity:.3;filter:grayscale(1);pointer-events:none}
 .f-bot{display:flex;justify-content:space-between;gap:16px;padding-top:18px;font-size:12px;color:rgba(255,255,255,.7)}
 .flag{display:inline-flex;width:18px;height:12px;margin-left:8px;vertical-align:-1px;border-radius:1px;overflow:hidden}
 .flag i{flex:1;background:#008751}.flag i:nth-child(2){background:#fff}
@@ -3784,7 +4537,7 @@ svg{flex-shrink:0}
 </head>
 <body>
 <nav class="nav">
-  <a class="nav-logo" href="/">🐾 Puppy<span>Place</span></a>
+  <a class="nav-logo" href="/"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
   <div class="nav-links">
     <a class="nav-link" href="/">Home</a>
     <a class="nav-link" href="/shop.html">Shop</a>
@@ -3819,8 +4572,8 @@ svg{flex-shrink:0}
       ${priceHtml}
       ${ctaHtml}
       <div class="assure">
-        <div>${I.vshield}<span>Verified<br/>listing</span></div>
-        <div>${I.vheart}<span>Health information<br/>provided</span></div>
+        <div>${I.vshield}<span>Checked before<br/>going live</span></div>
+        <div>${I.vheart}<span>Health info<br/>from the seller</span></div>
         <div>${I.vusers}<span>Talk directly<br/>to seller</span></div>
       </div>
     </div>
@@ -3841,6 +4594,7 @@ svg{flex-shrink:0}
       <div class="tip">${I.tick}<span>Don’t pay any money,<br/>not even a deposit,<br/>before seeing the pet.</span></div>
       <div class="tip">${I.tick}<span>Trust your instincts.<br/>If it feels off, walk away.</span></div>
     </div>
+    <p class="liab"><strong>PuppyPlace is a listing platform, not the seller.</strong> We don’t own, breed, inspect or sell the pets listed here, and we don’t verify sellers or guarantee a pet’s breed, age, health or papers. Any payment, sale or adoption is between you and the seller, and PuppyPlace is not responsible for it. See our <a href="/terms.html#s9">Terms, section 9</a>.</p>
   </section>
 
   <nav class="more" aria-label="More pets">${moreLinks.map(([href, label]) => `<a href="${href}">${esc(label)} ${I.right}</a>`).join('')}</nav>
@@ -3849,9 +4603,9 @@ svg{flex-shrink:0}
 <footer class="footer">
   <div class="wrap">
     <div class="f-top">
-      <div class="f-brand"><a class="nav-logo" href="/">🐾 Puppy<span>Place</span></a><div class="f-tag">Healthy Pets. Happy Homes.</div></div>
+      <div class="f-brand"><a class="nav-logo" href="/"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a><div class="f-tag">Healthy Pets. Happy Homes.</div></div>
       <nav class="f-links"><a href="/">Home</a><a href="/shop.html">Shop</a><a href="/pets.html">Pets</a><a href="/blog.html">Blog</a><a href="/contact.html">Contact</a></nav>
-      <div class="f-social">${socials.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc(s.name)}"><svg width="15" height="15" viewBox="0 0 24 24">${s.icon}</svg></a>`).join('')}</div>
+      <div class="f-social">${socials.map(s => s.off ? `<a class="pp-soc-off" aria-disabled="true" aria-label="${esc(s.name)} (coming back soon)"><svg width="15" height="15" viewBox="0 0 24 24">${s.icon}</svg></a>` : `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc(s.name)}"><svg width="15" height="15" viewBox="0 0 24 24">${s.icon}</svg></a>`).join('')}</div>
     </div>
     <div class="f-bot"><span>© ${year} PuppyPlace. All rights reserved.</span><span>Trusted by pet lovers across Nigeria<span class="flag" aria-hidden="true"><i></i><i></i><i></i></span></span></div>
   </div>
@@ -3869,20 +4623,8 @@ async function servePost(slug, env) {
     const to = RETIRED_POSTS[slug];
     return Response.redirect(`https://puppyplace.ng${to ? postPath({ slug: to }) : '/blog.html'}`, 301);
   }
-  if (!env.SUPABASE_URL) {
-    return html(errorPage('Server not configured.'), 503);
-  }
-
-  let post, all;
-  try {
-    [post, all] = await Promise.all([
-      getBlogPost(slug, env),
-      getAllPosts(env).catch(() => []),
-    ]);
-  } catch (e) {
-    console.error('post ' + slug + ':', e.message);
-    return html(errorPage('Failed to load article.'), 500);
-  }
+  const all = getAllPosts();
+  const post = getBlogPost(slug) || await getFreshPost(slug, env);
   if (!post) {
     const match = closestSlug(slug, all.map(p => p.slug).filter(Boolean));
     if (match) return Response.redirect(`https://puppyplace.ng${postPath({ slug: match })}`, 301);
@@ -3896,12 +4638,15 @@ async function servePost(slug, env) {
   const cat = blogCategory(post);
   const others = all.filter(p => p.id !== post.id);
   const related = [...others.filter(p => blogCategory(p).slug === cat.slug), ...others.filter(p => blogCategory(p).slug !== cat.slug)].slice(0, 3);
+  // Shop products are the only Supabase read on a post page; they come from
+  // Cloudflare's cache, and if Supabase is down the box just links to the shop
   const products = await getShopProducts(env).catch(() => []);
 
   return html(renderPost(post, related, matchProducts(post, products)), 200);
 }
 
-// Blog posts live in the Supabase blog_posts table
+// Blog posts are files in content/blog/ (see content/README.md), bundled into
+// the Worker at deploy time, so the blog never reads Supabase
 // Main blog categories. Posts saved as "General" (or with no category) are
 // placed by their title, so every post lands in one of these.
 const BLOG_CATS = [
@@ -3961,28 +4706,22 @@ function blogCatPath(c) {
   return `/blog/${c.slug}.html`;
 }
 
-// All published posts (list fields), cached briefly per Worker instance
-let _postsCache = { at: 0, posts: null };
-async function getAllPosts(env) {
-  if (_postsCache.posts && Date.now() - _postsCache.at < 5 * 60 * 1000) return _postsCache.posts;
-  const posts = await getBlogPosts(env, { limit: 5000 });
-  _postsCache = { at: Date.now(), posts };
-  return posts;
+// All published posts, newest first. A post dated in the future goes live
+// once its date has passed.
+function getAllPosts() {
+  const now = new Date().toISOString();
+  return BLOG_POSTS.filter(p => p.published_at <= now);
 }
 
 const BLOG_PER_PAGE = 24;
 
 async function serveBlogIndex(url, env, cat) {
-  let posts;
-  try {
-    posts = await getAllPosts(env);
-  } catch (e) {
-    console.error('blog index:', e.message);
-    return html(errorPage('Failed to load the blog.'), 500);
-  }
+  const posts = getAllPosts();
   const counts = {};
   for (const p of posts) { const c = blogCategory(p).slug; counts[c] = (counts[c] || 0) + 1; }
   const list = cat ? posts.filter(p => blogCategory(p).slug === cat.slug) : posts;
+  // A category with no posts (e.g. Pet News once its posts were taken down) sends readers to the blog
+  if (cat && !list.length) return Response.redirect('https://puppyplace.ng/blog.html', 302);
   const pages = Math.max(1, Math.ceil(list.length / BLOG_PER_PAGE));
   const page = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
   if (page > pages) return notFound(url, env);
@@ -4094,59 +4833,52 @@ function closestSlug(slug, candidates, min = 0.75) {
   return bestScore >= min ? best : null;
 }
 
-const BLOG_LIST_FIELDS = 'id,slug,title,category,cat_color,emoji,bg_color,excerpt,author,published_at,read_time,featured_image';
+// focus_keyword: the n8n blog workflow reads every post's slug, title and keyword (limit=5000) to avoid repeating a topic
+const BLOG_LIST_FIELDS = ['id', 'slug', 'title', 'category', 'cat_color', 'emoji', 'bg_color', 'excerpt', 'author', 'published_at', 'read_time', 'featured_image', 'focus_keyword'];
+const listFields = p => Object.fromEntries(BLOG_LIST_FIELDS.map(k => [k, p[k] ?? null]));
 
-async function getBlogPosts(env, { limit = 100, excludeSlug = '', category = '' } = {}) {
-  if (!env.SUPABASE_URL) return [];
-  const exclude = excludeSlug ? `&slug=neq.${encodeURIComponent(excludeSlug)}` : '';
-  const cat = category ? `&category=eq.${encodeURIComponent(category)}` : '';
-  const res = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/blog_posts?status=eq.published${exclude}${cat}&select=${BLOG_LIST_FIELDS}&order=published_at.desc&limit=${limit}`,
-    { headers: sbPublicHeaders(env) }
-  );
-  if (!res.ok) throw new Error(`Supabase ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return (await res.json()) || [];
+function getBlogPosts({ limit = 100 } = {}) {
+  return getAllPosts().slice(0, limit).map(listFields);
 }
 
-async function getBlogPost(slug, env) {
-  // Exact slug first; then the trimmed/lower-cased slug; then the post id
-  // (older links and posts saved without a slug use the id)
-  const clean = slug.trim().toLowerCase();
-  const filters = [`slug=eq.${encodeURIComponent(slug)}`];
-  if (clean && clean !== slug) filters.push(`slug=eq.${encodeURIComponent(clean)}`);
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean) || /^\d+$/.test(clean)) {
-    filters.push(`id=eq.${encodeURIComponent(clean)}`);
-  }
-  for (const f of filters) {
-    const res = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/blog_posts?${f}&status=eq.published&select=*&limit=1`,
-      { headers: sbPublicHeaders(env) }
+// A post n8n saved to Supabase in the last FRESH_POST_DAYS that the blog sync
+// (.github/workflows/blog-sync.yml, every 15 minutes) hasn't copied into the
+// repo yet, so a link shared the moment it is published already works. Read
+// through Cloudflare's cache; only asked for slugs the bundled blog lacks.
+const FRESH_POST_DAYS = 3;
+async function getFreshPost(slug, env) {
+  if (!env.SUPABASE_URL || !POST_SLUG.test(slug)) return null;
+  const since = new Date(Date.now() - FRESH_POST_DAYS * 864e5).toISOString().slice(0, 13) + ':00:00Z';
+  try {
+    const res = await edgeRead(
+      `${env.SUPABASE_URL}/rest/v1/blog_posts?slug=eq.${encodeURIComponent(slug.toLowerCase())}&status=eq.published&published_at=gte.${since}&select=*&limit=1`,
+      sbPublicHeaders(env)
     );
-    if (!res.ok) throw new Error(`Supabase ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) return null;
     const rows = await res.json();
-    if (rows && rows.length) return rows[0];
+    return (Array.isArray(rows) && rows[0]) || null;
+  } catch {
+    return null;
   }
-  return null;
+}
+
+function getBlogPost(slug) {
+  // Exact slug first; then the trimmed/lower-cased slug; then the old
+  // Supabase id (older links and posts saved without a slug used the id)
+  const all = getAllPosts();
+  const clean = slug.trim().toLowerCase();
+  return all.find(p => p.slug === slug) || all.find(p => p.slug === clean) || all.find(p => String(p.id) === clean) || null;
 }
 
 // Public listing used by index.html and blog.html
 async function handleBlogPosts(url, env) {
-  const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
-  try {
-    const posts = await getBlogPosts(env, { limit });
-    return new Response(viaCdn(JSON.stringify(posts)), {
-      headers: {
-        'Content-Type':  'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-      },
-    });
-  } catch (e) {
-    console.error('blog-posts:', e.message);
-    return new Response(JSON.stringify({ error: 'Failed to load posts', detail: e.message }), {
-      status: 502,
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    });
-  }
+  const limit = Math.min(5000, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
+  return new Response(viaCdn(JSON.stringify(getBlogPosts({ limit }))), {
+    headers: {
+      'Content-Type':  'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+    },
+  });
 }
 
 function html(body, status) {
@@ -4211,9 +4943,9 @@ function injectAlsoRead(content) {
 
 async function getShopProducts(env) {
   if (!env.SUPABASE_URL) return [];
-  const res = await fetch(
+  const res = await edgeRead(
     `${env.SUPABASE_URL}/rest/v1/shop_products?active=eq.true&select=id,name,slug,category,pet_type,image_url,price,emoji&limit=500`,
-    { headers: sbPublicHeaders(env) }
+    sbPublicHeaders(env)
   );
   if (!res.ok) return [];
   const rows = await res.json();
@@ -4338,16 +5070,18 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
   const pageTitle = post.meta_title || (post.title + ' — PuppyPlace Blog');
   const metaDesc  = plainText(post.meta_description || post.excerpt) || plainText(post.content, 160);
   // Proxy image through Cloudflare so social crawlers (WhatsApp etc.) hit a trusted origin
-  const imgUrl    = post.featured_image
-    ? escUrl(`https://puppyplace.ng/api/og-img?url=${encodeURIComponent(post.featured_image)}`)
-    : '';
+  // (photos kept in the repo, /images/blog/…, are already on our domain)
+  const absImg    = post.featured_image && post.featured_image.startsWith('/') ? `https://puppyplace.ng${post.featured_image}` : post.featured_image;
+  const imgUrl    = !post.featured_image ? ''
+    : post.featured_image.startsWith('/') ? escUrl(absImg)
+    : escUrl(`https://puppyplace.ng/api/og-img?url=${encodeURIComponent(post.featured_image)}`);
   const postUrl   = escUrl(`https://puppyplace.ng${postPath(post)}`);
   const jsonLd    = JSON.stringify({
     '@context':    'https://schema.org',
     '@type':       'BlogPosting',
     headline:      post.title      || '',
     description:   plainText(post.excerpt) || plainText(post.content, 200),
-    image:         post.featured_image || '',
+    image:         absImg || '',
     articleSection: cat.name,
     author:    { '@type': 'Person', name: post.author || 'Oluwafemi', jobTitle: 'Founder, PuppyPlace.ng', url: 'https://puppyplace.ng/about.html' },
     publisher: { '@type': 'Organization', name: 'PuppyPlace.ng', url: 'https://puppyplace.ng' },
@@ -4459,7 +5193,7 @@ a.art-cat{display:inline-block}
 </head>
 <body>
 <nav class="nav">
-  <a class="nav-logo" href="/index.html">Puppy<span>Place</span></a>
+  <a class="nav-logo" href="/index.html"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
   <a class="nav-back" href="/blog.html">← All Posts</a>
 </nav>
 ${heroHtml}
@@ -4477,9 +5211,10 @@ ${heroHtml}
 </div>
 <footer class="footer">
   &copy; 2026 <a href="/index.html">PuppyPlace.ng</a> &mdash; Your trusted pet store in Nigeria<br/><a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/faq.html">FAQs</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
+  <div data-pp-socials class="pp-soc-center"></div>
 </footer>
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
-<script src="/pp-auth.js" defer></script><script src="/pp-comments.js" defer></script>
+<script src="/pp-auth.js" defer></script><script src="/pp-comments.js" defer></script><script src="/pp-account.js" defer></script>
 </body>
 </html>`;
 }
@@ -4501,7 +5236,7 @@ function errorPage(msg) {
 async function sitemapRows(env, table, filter) {
   for (const fields of ['slug,updated_at', 'slug,created_at', 'slug']) {
     try {
-      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${filter}&select=${fields}`, { headers: sbHeaders(env) });
+      const res = await edgeRead(`${env.SUPABASE_URL}/rest/v1/${table}?${filter}&select=${fields}`, sbHeaders(env), EDGE_READ_SECONDS);
       if (!res.ok) { console.error(`sitemap ${table} (${fields}): ${res.status} ${(await res.text()).slice(0, 200)}`); continue; }
       const rows = await res.json();
       if (Array.isArray(rows)) return rows;
@@ -4520,7 +5255,7 @@ async function serveSitemap(env) {
   // Each source is fetched on its own and a failure only drops that source,
   // so one bad query never takes the whole sitemap down
   const [posts, products, petRows, livePets] = await Promise.all([
-    getAllPosts(env).catch(e => { console.error('sitemap posts:', e.message); return []; }),
+    getAllPosts(),
     sitemapRows(env, 'shop_products', 'active=eq.true'),
     sitemapRows(env, 'pets', 'active=eq.true&order=created_at.desc'),
     getLivePets(env).catch(e => { console.error('sitemap pet pages:', e.message); return []; }),
@@ -4790,7 +5525,7 @@ async function serveProduct(slugOrId, env) {
     const base = env.SUPABASE_URL;
 
     // 1. Try slug column lookup
-    const slugRes = await fetch(`${base}/rest/v1/shop_products?slug=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, { headers: h });
+    const slugRes = await edgeRead(`${base}/rest/v1/shop_products?slug=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, h);
     if (slugRes.ok) {
       const rows = await slugRes.json();
       if (rows && rows.length) product = rows[0];
@@ -4798,7 +5533,7 @@ async function serveProduct(slugOrId, env) {
 
     // 2. Try direct ID lookup
     if (!product) {
-      const idRes = await fetch(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, { headers: h });
+      const idRes = await edgeRead(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, h);
       if (idRes.ok) {
         const rows = await idRes.json();
         if (rows && rows.length) product = rows[0];
@@ -4810,7 +5545,7 @@ async function serveProduct(slugOrId, env) {
       const sep = slugOrId.lastIndexOf('--');
       if (sep >= 0) {
         const extractedId = slugOrId.slice(sep + 2);
-        const idRes = await fetch(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(extractedId)}&active=eq.true&select=slug`, { headers: h });
+        const idRes = await edgeRead(`${base}/rest/v1/shop_products?id=eq.${encodeURIComponent(extractedId)}&active=eq.true&select=slug`, h);
         if (idRes.ok) {
           const rows = await idRes.json();
           if (rows && rows.length && rows[0].slug) {
@@ -4839,17 +5574,17 @@ async function serveProduct(slugOrId, env) {
     const h = sbHeaders(env);
     const base = env.SUPABASE_URL;
     const catFilter = product.category ? `&category=eq.${encodeURIComponent(product.category)}` : '';
-    const relRes = await fetch(
+    const relRes = await edgeRead(
       `${base}/rest/v1/shop_products?active=eq.true&id=neq.${encodeURIComponent(product.id)}${catFilter}&select=id,name,slug,emoji,image_url,category,price,original_price&order=created_at.desc&limit=5`,
-      { headers: h }
+      h
     );
     if (relRes.ok) related = await relRes.json() || [];
     // If same-category has fewer than 4, fill up with other products
     if (related.length < 4) {
       const excludeIds = [product.id, ...related.map(r => r.id)].map(id => `id=neq.${encodeURIComponent(id)}`).join('&');
-      const fillRes = await fetch(
+      const fillRes = await edgeRead(
         `${base}/rest/v1/shop_products?active=eq.true&${excludeIds}&select=id,name,slug,emoji,image_url,category,price,original_price&order=created_at.desc&limit=${5 - related.length}`,
-        { headers: h }
+        h
       );
       if (fillRes.ok) {
         const fill = await fillRes.json() || [];
@@ -4883,19 +5618,36 @@ function renderProductPage(p, related = []) {
   const desc     = p.description || '';
   const slug     = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const mainImage = productImage(p);
-  const imgUrl   = mainImage ? escUrl(`https://puppyplace.ng/api/og-img?url=${encodeURIComponent(mainImage)}`) : '';
+  // Supabase photos go through the og-img proxy; supplier photos (Shopify CDN) are used as they are.
+  const imgUrl   = !mainImage ? '' : escUrl(/supabase\.co\/storage\//.test(mainImage) ? `https://puppyplace.ng/api/og-img?url=${encodeURIComponent(mainImage)}` : mainImage);
   const pageUrl  = `https://puppyplace.ng${productPath(p)}`;
   const metaDesc = plainText(desc, 160) || `${name} — available at PuppyPlace.ng`;
+  // Sizes/flavours with their own price (var_groups[].prices), for the
+  // price range in search results.
+  const variantPrices = (Array.isArray(p.var_groups) ? p.var_groups : [])
+    .flatMap((g) => (Array.isArray(g.prices) ? g.prices : []))
+    .map(Number).filter((n) => n > 0);
+  // "Price in Nigeria" is how shoppers search for pet food here.
+  const pageTitle = p.price ? `${name} Price in Nigeria — PuppyPlace.ng` : `${name} — PuppyPlace.ng`;
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'Product',
     name,
     description: plainText(desc, 300),
-    image: mainImage,
-    sku: p.id,
+    image: productImages(p).length ? productImages(p) : mainImage,
+    sku: p.slug || p.id,
+    category: p.category || undefined,
     brand: { '@type': 'Brand', name: p.brand || 'PuppyPlace' },
-    offers: {
+    offers: variantPrices.length > 1 ? {
+      '@type': 'AggregateOffer',
+      priceCurrency: 'NGN',
+      lowPrice: String(Math.min(...variantPrices)),
+      highPrice: String(Math.max(...variantPrices)),
+      offerCount: variantPrices.length,
+      availability: 'https://schema.org/InStock',
+      url: pageUrl,
+    } : {
       '@type': 'Offer',
       priceCurrency: 'NGN',
       price: String(p.price || 0),
@@ -4911,7 +5663,7 @@ function renderProductPage(p, related = []) {
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <meta name="google-adsense-account" content="ca-pub-4218810555810518">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4218810555810518" crossorigin="anonymous"></script>
-<title>${esc(name)} — PuppyPlace.ng</title>
+<title>${esc(pageTitle)}</title>
 <meta name="description" content="${esc(metaDesc)}"/>
 <meta property="og:type" content="product"/>
 <meta property="og:site_name" content="PuppyPlace"/>
@@ -5025,7 +5777,7 @@ a.nav-ico{text-decoration:none}
 .page{max-width:1100px;margin:0 auto;padding:40px 24px}
 .product-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
 .img-box{border-radius:var(--r);overflow:hidden;background:var(--light);aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:120px;position:relative}
-.img-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.img-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;font-size:14px;color:transparent}
 .product-info{}
 .pi-cat{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--orange);margin-bottom:8px}
 .pi-name{font-size:clamp(22px,3vw,34px);font-weight:900;color:var(--black);line-height:1.2;margin-bottom:14px}
@@ -5038,6 +5790,8 @@ a.nav-ico{text-decoration:none}
 .pi-desc strong,pi-desc b{font-weight:800;color:var(--black)}
 .pi-desc ul{padding-left:20px;margin:8px 0}
 .pi-desc li{margin-bottom:5px}
+.pi-desc h2{font-size:17px;font-weight:900;color:var(--black);margin:22px 0 8px;line-height:1.3}
+.pi-desc p{margin:0 0 12px}
 .pi-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}
 .pi-meta-item{background:var(--light);border-radius:var(--r);padding:12px 16px}
 .pi-meta-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--gray);margin-bottom:4px}
@@ -5076,7 +5830,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 .rel-prod-card{display:block;background:var(--white);border-radius:var(--r);overflow:hidden;border:1px solid var(--border);transition:box-shadow .2s;flex:0 0 160px;scroll-snap-align:start}
 .rel-prod-card:hover{box-shadow:var(--shadow)}
 .rel-prod-img{aspect-ratio:1;background:var(--light);display:flex;align-items:center;justify-content:center;font-size:48px;overflow:hidden;position:relative}
-.rel-prod-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rel-prod-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;font-size:12px;color:transparent}
 .rel-prod-info{padding:10px}
 .rel-prod-cat{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--orange);margin-bottom:3px}
 .rel-prod-name{font-size:12px;font-weight:800;color:var(--black);margin-bottom:5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -5109,7 +5863,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 </head>
 <body>
 <nav class="nav">
-  <a href="/index.html" class="nav-logo">Puppy<span>Place</span></a>
+  <a href="/index.html" class="nav-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
   <div class="nav-icons">
     <a href="/shop.html" class="nav-back" style="margin-right:4px">← Shop</a>
     <div class="nav-ico" onclick="openWishlist()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" style="vertical-align:middle;display:block"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="nav-badge" id="wBadge">0</span></div>
@@ -5135,7 +5889,8 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 
   <div class="product-grid">
     <div class="img-box">
-      ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(name)}" loading="eager"/>` : `<span>${esc(p.emoji || '📦')}</span>`}
+      <span>${esc(p.emoji || '📦')}</span>
+      ${mainImage ? `<img src="${esc(mainImage)}" alt="${esc(name)}" loading="eager" onerror="this.remove()"/>` : ''}
     </div>
 
     <div class="product-info">
@@ -5185,7 +5940,8 @@ ${p.review_count > 0 ? `
         const rSlug  = r.slug || (r.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         return `<a href="/product/${esc(rSlug)}.html" class="rel-prod-card">
           <div class="rel-prod-img">
-            ${r.image_url ? `<img src="${esc(r.image_url)}" alt="${esc(r.name || '')}" loading="lazy"/>` : `<span>${esc(r.emoji || '📦')}</span>`}
+            <span>${esc(r.emoji || '📦')}</span>
+            ${productImage(r) ? `<img src="${esc(productImage(r))}" alt="${esc(r.name || '')}" loading="lazy" onerror="this.remove()"/>` : ''}
             ${rDisc > 0 ? `<span class="rel-prod-disc">-${rDisc}%</span>` : ''}
           </div>
           <div class="rel-prod-info">
@@ -5300,7 +6056,7 @@ ${p.review_count > 0 ? `
 </div>
 
 <footer>
-  <div class="footer-logo">Puppy<span>Place</span>.ng</div>
+  <div class="footer-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block;margin:0 auto"/></div>
   <div class="footer-links">
     <a href="/index.html">Home</a>
     <a href="/shop.html">Shop</a>
@@ -5313,9 +6069,10 @@ ${p.review_count > 0 ? `
     <a href="/privacy.html">Privacy</a>
   </div>
   <div class="footer-copy">&copy; 2026 PuppyPlace.ng &#x2014; All rights reserved.</div>
+  <div data-pp-socials class="pp-soc-center"></div>
 </footer>
 
-<script>window.__pp_prod=${JSON.stringify({id:String(p.id||''),n:name,e:p.emoji||'📦',cat:p.category||'',p:Number(p.price)||0,img:p.image_url||null}).replace(/<\//g,'<\\/')};</script>
+<script>window.__pp_prod=${JSON.stringify({id:String(p.id||''),n:name,e:p.emoji||'📦',cat:p.category||'',p:Number(p.price)||0,img:mainImage||null}).replace(/<\//g,'<\\/')};</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
 <script src="https://js.paystack.co/v1/inline.js"></script>
 <script src="/config.js"></script>

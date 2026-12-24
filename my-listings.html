@@ -39,6 +39,14 @@ textarea{resize:vertical;min-height:90px}
 .pet-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:4px}
 .pet-t{font-size:17px;font-weight:900}
 .badge{display:inline-block;font-size:11px;font-weight:800;padding:4px 10px;border-radius:50px;text-transform:uppercase;letter-spacing:.04em}
+.b-feat{background:#fff3c4;color:#7a5a00}
+.ref{margin-bottom:18px;background:linear-gradient(135deg,#fff8f3,#fff);border-color:#fbd4c3}
+.ref h2{font-size:18px;margin:0 0 6px}
+.ref .bar{height:10px;border-radius:99px;background:#f1f3f5;overflow:hidden;margin:12px 0 6px}
+.ref .bar i{display:block;height:100%;background:var(--orange);border-radius:99px}
+.ref .link{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ref input{flex:1;min-width:200px;border:1px solid var(--border);border-radius:10px;padding:11px 12px;font:700 13px 'Nunito',sans-serif;background:#fff}
+.ref .credit{margin-top:12px;background:#fff3c4;color:#5c4400;border-radius:10px;padding:10px 12px;font-weight:800;font-size:14px}
 .b-live{background:rgba(30,158,87,.12);color:var(--green)}.b-wait{background:rgba(243,156,18,.15);color:var(--amber)}.b-no{background:rgba(214,60,47,.1);color:var(--red)}.b-sold{background:#6b7280;color:#fff}
 .pet.sold img{filter:grayscale(1);opacity:.6}
 .pet-m{font-size:14px;color:var(--gray);line-height:1.6}
@@ -70,7 +78,7 @@ textarea{resize:vertical;min-height:90px}
 </head>
 <body>
 <div class="top">
-  <a class="logo" href="/">Puppy<span>Place</span></a>
+  <a class="logo" href="/"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
   <div class="top-r" id="topRight"></div>
 </div>
 
@@ -175,14 +183,66 @@ function render() {
   const L = me.listings || [];
   app.innerHTML = `<h1>My listings</h1>
     <p class="sub">Changes you make are checked by PuppyPlace before they show on the site, usually within a day. You'll get a WhatsApp message when they're approved.</p>
+    ${referralCard(me.referral, L)}
     ${L.length ? `<div class="list">${L.map(card).join('')}</div>` : `<div class="card empty">You have no listings on this number yet.<br/><a class="btn" style="margin-top:14px" href="/sell-my-dog.html">List a pet for free</a></div>`}`;
   app.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => openEdit(b.dataset.edit)));
-  app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => openRemove(b.dataset.remove)));
   app.querySelectorAll('[data-sold]').forEach((b) => (b.onclick = () => markSold(b.dataset.sold, b.dataset.to === 'sold', b)));
+  app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => cancelListing(b.dataset.cancel, b)));
+  app.querySelectorAll('[data-feature]').forEach((b) => (b.onclick = () => useFeatureWeek(b.dataset.feature, b)));
+  const copy = $('#refCopy');
+  if (copy) copy.onclick = async () => {
+    const box = $('#refLink');
+    try { await navigator.clipboard.writeText(box.value); copy.textContent = 'Copied ✓'; }
+    catch { box.select(); document.execCommand('copy'); copy.textContent = 'Copied ✓'; }
+    setTimeout(() => (copy.textContent = 'Copy'), 2000);
+  };
 }
 
-// Sold (or adopted): the listing stays up, stamped and greyed, for two months, then it is removed.
-const SOLD_KEEP_DAYS = 60;
+/* ── REFERRALS: every few sign-ups with your link earn a free featured week ── */
+const isFeatured = (p) => !p.sold_at && p.featured_until && Date.parse(p.featured_until) > Date.now();
+const dayMonth = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+function referralCard(r, L) {
+  if (!r) return '';
+  const done = r.count % r.goal;
+  const pct = Math.round((done / r.goal) * 100);
+  const share = `https://wa.me/?text=${encodeURIComponent(`🐾 I use PuppyPlace to buy and sell pets in Nigeria. Sign up with my link: ${r.link}`)}`;
+  const live = L.filter((p) => p.active !== false && !p.sold_at);
+  return `<div class="card ref">
+    <h2>⭐ Refer friends, get a free featured week</h2>
+    <div class="sub" style="margin:0">Share your link. When <b>${r.goal} people</b> sign up to PuppyPlace with it, your listing is featured for ${r.days} days: shown first, with a Featured badge.</div>
+    <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    <div style="font-size:13px;font-weight:800">${done} of ${r.goal} signed up${r.count >= r.goal ? ` · ${r.count} in all` : ''}${done ? '' : r.count ? ' towards your next week' : ''}</div>
+    <div class="link"><input id="refLink" value="${esc(r.link)}" readonly aria-label="Your referral link"/><button class="btn small" id="refCopy">Copy</button><a class="btn ghost small" href="${esc(share)}" target="_blank" rel="noopener">Share on WhatsApp</a></div>
+    ${r.credits ? `<div class="credit">🎉 You have ${r.credits} free featured week${r.credits === 1 ? '' : 's'}. ${live.length ? 'Tap <b>Feature for a week</b> on the listing you want to feature.' : 'Use it when you have a live listing.'}</div>` : ''}
+  </div>`;
+}
+async function useFeatureWeek(id, btn) {
+  const p = me.listings.find((x) => String(x.id) === String(id));
+  if (!p) return;
+  if (!confirm(`Feature your ${p.breed || 'pet'} for ${me.referral?.days || 7} days?\n\nIt shows first on PuppyPlace, with a Featured badge. This uses one free featured week.`)) return;
+  btn.disabled = true;
+  try {
+    const r = await api('/api/me/feature', { method: 'POST', body: JSON.stringify({ pet_id: p.id }) });
+    await load();
+    flash(`⭐ Featured until ${dayMonth(r.featured_until)}.`);
+  } catch (e) { btn.disabled = false; alert(e.message); }
+}
+
+// A listing not approved yet can be cancelled outright (a live one is marked sold).
+async function cancelListing(id, btn) {
+  const p = me.listings.find((x) => String(x.id) === String(id));
+  if (!p) return;
+  if (!confirm(`Cancel your ${p.breed || 'pet'} listing?\n\nIt hasn't been approved yet, so it will be deleted with its photos and won't appear on PuppyPlace. This can't be undone.`)) return;
+  btn.disabled = true;
+  try {
+    await api('/api/me/cancel', { method: 'POST', body: JSON.stringify({ pet_id: p.id }) });
+    await load();
+    flash('🗑️ Listing cancelled.');
+  } catch (e) { btn.disabled = false; alert(e.message); await load(); }
+}
+
+// Sold (or adopted): the listing stays up, stamped and greyed, for 30 days, then it is removed.
+const SOLD_KEEP_DAYS = 30;
 const soldLabel = (p) => (p.listing_type === 'adoption' ? 'adopted' : 'sold');
 function goneOn(p) {
   const d = new Date(Date.parse(p.sold_at) + SOLD_KEEP_DAYS * 864e5);
@@ -193,12 +253,12 @@ async function markSold(id, sold, btn) {
   const p = me.listings.find((x) => String(x.id) === String(id));
   if (!p) return;
   const word = soldLabel(p);
-  if (sold && !confirm(`Mark your ${p.breed || 'pet'} as ${word}?\n\nIt stays on PuppyPlace with a ${word.toUpperCase()} stamp for two months, so buyers can see it went, and buyers can no longer contact you about it. Then it is removed.`)) return;
+  if (sold && !confirm(`Mark your ${p.breed || 'pet'} as ${word}?\n\nListings marked ${word} are removed from PuppyPlace after ${SOLD_KEEP_DAYS} days. Until then it shows a ${word.toUpperCase()} stamp, so buyers can see it went, and buyers can no longer contact you about it.`)) return;
   btn.disabled = true;
   try {
     await api('/api/me/sold', { method: 'POST', body: JSON.stringify({ pet_id: p.id, sold }) });
     await load();
-    flash(sold ? `🎉 Marked as ${word}. Congratulations!` : '✅ Your listing is available again.');
+    flash(sold ? `🎉 Marked as ${word}. Congratulations! It will be removed from PuppyPlace in ${SOLD_KEEP_DAYS} days.` : '✅ Your listing is available again.');
   } catch (e) { btn.disabled = false; alert(e.message); }
 }
 
@@ -220,6 +280,7 @@ function card(p) {
   const e = latestEdit(p);
   const status = p.active === false ? '<span class="badge b-wait">Waiting for approval</span>'
     : p.sold_at ? `<span class="badge b-sold">${soldLabel(p)}</span>` : '<span class="badge b-live">Live</span>';
+  const featNote = isFeatured(p) ? `<div class="pet-n" style="color:#7a5a00">⭐ Featured until ${dayMonth(p.featured_until)}: shown first, with a Featured badge.</div>` : '';
   const soldNote = p.sold_at ? `<div class="pet-n" style="color:var(--gray)">Shown with a ${soldLabel(p).toUpperCase()} stamp until ${goneOn(p)}, then removed.</div>` : '';
   let req = '';
   if (e?.status === 'pending') req = `<div class="pet-n" style="color:var(--amber)">⏳ ${e.kind === 'remove' ? 'Take-down request' : 'Your changes'} waiting for review</div>`;
@@ -232,13 +293,15 @@ function card(p) {
       <div class="pet-m">${[p.age, p.listing_type === 'adoption' ? 'For adoption' : p.price ? money(p.price) : 'Price on request', p.location].filter(Boolean).map(esc).join(' · ')}<br/>${photosOf(p).length} photo${photosOf(p).length === 1 ? '' : 's'}</div>
       ${statsLine(p)}
       ${soldNote}
+      ${featNote}
       ${req}
       <div class="acts">
         ${p.active !== false && p.slug ? `<a class="btn ghost small" href="/pets/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">View page</a>` : ''}
         ${p.active !== false && !p.sold_at ? `<button class="btn small" data-sold="${esc(p.id)}" data-to="sold">Mark as ${soldLabel(p)}</button>` : ''}
         ${p.sold_at ? `<button class="btn ghost small" data-sold="${esc(p.id)}" data-to="available">Mark as available again</button>` : ''}
         ${p.sold_at ? '' : `<button class="btn ${p.active !== false ? 'ghost ' : ''}small" data-edit="${esc(p.id)}">Edit</button>`}
-        <button class="btn ghost small" data-remove="${esc(p.id)}">Take down</button>
+        ${p.active === false ? `<button class="btn ghost small" data-cancel="${esc(p.id)}">Cancel listing</button>` : ''}
+        ${me.referral?.credits && p.active !== false && !p.sold_at ? `<button class="btn small" style="background:#f5b400;color:#3b2a00" data-feature="${esc(p.id)}">⭐ Feature for a week${isFeatured(p) ? ' more' : ''}</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -321,28 +384,6 @@ async function sendEdit(p) {
   } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; btn.disabled = false; }
 }
 
-function openRemove(id) {
-  const p = me.listings.find((x) => String(x.id) === String(id));
-  if (!p) return;
-  $('#editModal').innerHTML = `
-    <div class="modal-h"><h1 style="font-size:20px">Take down ${esc(p.breed || 'listing')}?</h1><button class="x" id="x">✕</button></div>
-    <p class="sub">PuppyPlace will remove the listing from the site once they've checked the request.${p.sold_at || p.active === false ? '' : ` Sold it? Use <b>Mark as ${soldLabel(p)}</b> instead: it shows a ${soldLabel(p).toUpperCase()} stamp straight away, with no wait.`}</p>
-    <label>Why?</label>
-    <select id="r_why"><option>No longer available</option><option>Sold</option><option>Adopted</option><option>Other</option></select>
-    <button class="btn full" id="send">Ask to take it down</button>
-    <div class="msg" id="emsg"></div>`;
-  $('#x').onclick = closeEdit;
-  $('#send').onclick = async () => {
-    const msg = $('#emsg'), btn = $('#send');
-    btn.disabled = true;
-    try {
-      await api('/api/me/edit', { method: 'POST', body: JSON.stringify({ pet_id: p.id, kind: 'remove', note: $('#r_why').value }) });
-      closeEdit(); await load(); flash('✅ Request sent. The listing comes down once it is checked.');
-    } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; btn.disabled = false; }
-  };
-  $('#editBg').style.display = 'flex';
-}
-
 function flash(text) {
   const d = document.createElement('div');
   d.className = 'card msg ok'; d.style.marginBottom = '14px'; d.textContent = text;
@@ -351,5 +392,6 @@ function flash(text) {
 
 load();
 </script>
+<script src="/pp-account.js" defer></script>
 </body>
 </html>

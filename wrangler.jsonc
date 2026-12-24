@@ -2,6 +2,9 @@
   "name": "puppyplace-ng",
   "compatibility_date": "2026-05-01",
   "main": "worker.js",
+  // Builds blog-posts.gen.js from the post files in content/blog/ before every
+  // deploy, so committing a post file (by hand or from n8n) is all it takes
+  "build": { "command": "node scripts/build-blog.mjs" },
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
@@ -13,6 +16,9 @@
   // Cloudflare Images: worker.js stamps the faded PuppyPlace logo on every
   // uploaded photo (see WATERMARK in worker.js)
   "images": { "binding": "IMAGES" },
+  // Cloudflare R2: social videos for n8n's "PuppyPlace Video Posting"
+  // (worker.js → SOCIAL VIDEOS). Downloads from R2 are free.
+  "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "puppyplace-videos" }],
   // Page templates bundled into the Worker (kept out of the public assets
   // by .assetsignore)
   "rules": [
@@ -20,7 +26,13 @@
   ],
   // Every night at 03:17 UTC (04:17 in Lagos): worker.js `scheduled` deletes
   // social videos that were posted more than three days ago.
+  // Every hour at :41: fingerprint new pet photos and flag double listings
+  // (worker.js → DOUBLE LISTINGS).
+  // The hourly one also asks sellers, in the day, if a listing that is a week,
+  // two weeks… old is still available (worker.js → STILL AVAILABLE).
+  // The hourly one also runs the Monday shop sync from Petrite at 05:41 UTC
+  // (shop-petrite.js). No extra cron: a third trigger made deploys fail.
   "triggers": {
-    "crons": ["17 3 * * *"]
+    "crons": ["17 3 * * *", "41 * * * *"]
   }
 }

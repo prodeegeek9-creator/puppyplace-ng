@@ -1,0 +1,15 @@
+name: Blog
+on:
+  push:
+    paths: ['content/**', 'scripts/**']
+  pull_request:
+    paths: ['content/**', 'scripts/**']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Post files build
+        run: node scripts/build-blog.mjs

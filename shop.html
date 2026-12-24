@@ -1,10 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
+<meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://puppyplace.ng/img/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <meta name="google-adsense-account" content="ca-pub-4218810555810518">
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4218810555810518" crossorigin="anonymous"></script>
 <link rel="canonical" href="https://puppyplace.ng/shop.html"/>
 <title>Shop All Products — PuppyPlace.ng</title>
 <meta name="description" content="Shop all pet products at PuppyPlace.ng — food, toys, grooming, accessories, health and more. Filter by category, pet type and price."/>
@@ -238,6 +237,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 .fb-social{display:flex;gap:10px;}
 .fsoc{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;transition:all var(--trans);color:white;}
 .fsoc:hover{background:var(--orange);border-color:var(--orange);}
+.fc .fsoc{display:flex;padding:0;margin:0;color:#fff;font-size:16px;line-height:1}
 .fc h4{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#fff;margin-bottom:16px;}
 .fc a{display:block;font-size:14px;color:rgba(255,255,255,.6);padding:4px 0;transition:color var(--trans);margin-bottom:6px;}
 .fc a:hover{color:var(--orange);}
@@ -298,6 +298,8 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 #mDesc strong,#mDesc b{font-weight:800;color:var(--black);}
 #mDesc ul{margin:8px 0 0;padding-left:18px;}
 #mDesc li{margin-bottom:5px;}
+#mDesc h2{font-size:14px;font-weight:900;color:var(--black);margin:14px 0 6px;}
+#mDesc p{margin:0 0 10px;}
 
 @keyframes popUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -401,8 +403,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 <!-- MOBILE BAR -->
 <div class="mob-bar">
   <a href="index.html" class="mob-logo">
-    <div class="mob-logo-icon">🐾</div>
-    <div class="mob-logo-text">Puppy<span>Place</span></div>
+    <div class="mob-logo-text"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:24px;width:auto;display:block"/></div>
   </a>
   <div class="mob-right">
     <div class="mob-ico" onclick="openWishlist()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="mob-badge" id="mwBadge">0</span></div>
@@ -423,7 +424,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 <div class="drawer-overlay" id="mobNavOverlay" onclick="closeMobNav()" style="z-index:499;"></div>
 <div class="mob-nav" id="mobNav">
   <div class="mob-nav-head">
-    <div class="mob-nav-logo">Puppy<span>Place</span>.ng</div>
+    <div class="mob-nav-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:24px;width:auto;display:block"/></div>
     <button class="mob-nav-close" onclick="closeMobNav()">✕</button>
   </div>
   <div class="mob-nav-body">
@@ -448,11 +449,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 <header class="site-header">
   <div class="header-inner">
     <a href="index.html" class="logo">
-      <div class="logo-icon">🐾</div>
-      <div>
-        <div class="logo-name">Puppy<span>Place</span></div>
-        <div class="logo-tag">.ng — Nigeria's Pet Shop</div>
-      </div>
+      <img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:30px;width:auto;display:block"/>
     </a>
     <div class="header-search">
       <input id="sInput" type="text" placeholder="Search products…" oninput="doSearch(this.value)"/>
@@ -547,6 +544,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
         <div class="cat-item" onclick="setActiveCat(this,'Grooming')"><div class="cat-item-left"><span>🛁</span><span class="cat-item-name">Grooming</span></div></div>
         <div class="cat-item" onclick="setActiveCat(this,'Housing')"><div class="cat-item-left"><span>🏠</span><span class="cat-item-name">Housing &amp; Beds</span></div></div>
         <div class="cat-item" onclick="setActiveCat(this,'Health')"><div class="cat-item-left"><span>💊</span><span class="cat-item-name">Health &amp; Vet</span></div></div>
+        <div class="cat-item" onclick="setActiveCat(this,'Cleaning')"><div class="cat-item-left"><span>🧹</span><span class="cat-item-name">Litter &amp; Cleaning</span></div></div>
         <div class="cat-item" onclick="setActiveCat(this,'Accessories')"><div class="cat-item-left"><span>🐾</span><span class="cat-item-name">Accessories</span></div></div>
         <div class="cat-item" onclick="setActiveCat(this,'Clothing')"><div class="cat-item-left"><span>👗</span><span class="cat-item-name">Clothing</span></div></div>
         <div class="cat-item" onclick="setActiveCat(this,'Travel')"><div class="cat-item-left"><span>🚗</span><span class="cat-item-name">Travel</span></div></div>
@@ -611,11 +609,11 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 <footer>
   <div class="footer-inner">
     <div class="fc">
-      <div style="font-size:24px;font-weight:900;color:#fff;margin-bottom:4px;">Puppy<span style="color:var(--orange)">Place</span></div>
+      <div style="margin-bottom:10px;"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:30px;width:auto;display:block"/></div>
       <p class="fb-desc">Your online pet store in Nigeria. We deliver quality pet products right to your door.</p>
       <div class="fb-social">
         <a class="fsoc" href="https://wa.me/2348156740438" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
-        <a class="fsoc" href="https://www.instagram.com/puppyplace_ng" target="_blank" rel="noopener me" aria-label="Instagram">📸</a>
+        <span data-pp-socials data-class="fsoc" style="display:contents"></span>
       </div>
     </div>
     <div class="fc"><h4>Shop</h4><a href="shop.html">All Products</a><a href="shop.html?cat=Food">Dog Food</a><a href="shop.html?cat=Food">Cat Food</a><a href="shop.html?cat=Toy">Toys &amp; Play</a><a href="shop.html?cat=Grooming">Grooming</a><a href="shop.html?cat=Health">Health &amp; Meds</a></div>
@@ -809,7 +807,15 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 const ppSize = (u, w) => (typeof u === 'string' && /^(https:\/\/puppyplace\.ng)?\/img\//.test(u) && !u.includes('?')) ? `${u}?w=${w}` : u;
 // Photo links from the database point at Cloudflare's cached copies (/img/) rather
 // than Supabase, so visitors' downloads don't use up the Supabase plan.
-const ppCdnFetch = (input, init) => fetch(input, init).then(async (res) => {
+// Public reads (posts, products, shop settings) go through puppyplace.ng/sb/,
+// which answers from Cloudflare's cache instead of Supabase for every visitor.
+const ppPublicRead = (input, init) => {
+  const u = typeof input === 'string' ? input : (input && input.url) || '';
+  const base = (window.PPCONFIG && window.PPCONFIG.SUPABASE_URL) || '';
+  const m = base && u.startsWith(base + '/rest/v1/') && u.slice(base.length + 9).match(/^(blog_posts|shop_products|store_settings)(\?|$)/);
+  return m && (!init || !init.method || init.method === 'GET') ? '/sb/rest/v1/' + u.slice(base.length + 9) : input;
+};
+const ppCdnFetch = (input, init) => fetch(ppPublicRead(input, init), init).then(async (res) => {
   if (res.status === 204 || !/json/.test(res.headers.get('Content-Type') || '')) return res;
   const text = (await res.text()).replace(/https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/hero-images\//g, '/img/');
   return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });

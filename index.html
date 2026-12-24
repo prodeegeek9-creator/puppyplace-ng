@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
+<meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://puppyplace.ng/img/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <meta name="google-adsense-account" content="ca-pub-4218810555810518">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4218810555810518" crossorigin="anonymous"></script>
@@ -343,6 +343,15 @@ img { max-width: 100%; height: auto; display: block; }
 .lbl-sale,.lbl-new,.lbl-hot,.lbl-best{font-size:11px;font-weight:900;padding:4px 12px;border-radius:50px;text-transform:uppercase;display:inline-block;letter-spacing:0.05em;}
 
 /* === PET CARDS === */
+.pet-group { margin-bottom: 36px; }
+.pet-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.pet-group-head h3 { font-size: 20px; font-weight: 900; color: var(--black); }
+.pet-group-head h3 small { font-size: 13px; font-weight: 700; color: var(--gray); margin-left: 6px; }
+.pet-group-more { font-size: 14px; font-weight: 800; color: var(--orange); text-decoration: none; white-space: nowrap; }
+.pet-group-more:hover { text-decoration: underline; }
+.pet-group-foot { text-align: center; margin-top: 14px; }
+.pet-group-foot a { display: inline-block; font-size: 14px; font-weight: 800; color: var(--black); border: 2px solid var(--border); border-radius: 50px; padding: 9px 22px; text-decoration: none; transition: all var(--trans); }
+.pet-group-foot a:hover { border-color: var(--orange); color: var(--orange); }
 .pet-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(240px,1fr)); gap: 20px; }
 .pet-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; cursor: pointer; transition: all var(--trans); box-shadow: var(--shadow); }
 .pet-card:hover { border-color: var(--orange); transform: translateY(-5px); box-shadow: var(--shadow2); }
@@ -351,6 +360,8 @@ img { max-width: 100%; height: auto; display: block; }
 .pt-badge.lbl-sold { background: #6b7280; color: #fff; }
 .pt-stamp { position: absolute; top: 50%; left: 50%; z-index: 2; transform: translate(-50%, -50%) rotate(-14deg); border: 3px solid #d32f2f; color: #d32f2f; background: rgba(255,255,255,.88); font-size: 22px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; padding: 3px 12px; border-radius: 8px; pointer-events: none; }
 .pt-img { aspect-ratio: 1.1; display: flex; align-items: center; justify-content: center; font-size: 80px; position: relative; }
+.pt-feat{position:absolute;left:12px;bottom:12px;font-size:10.5px;font-weight:800;padding:4px 10px;border-radius:50px;background:#f5b400;color:#3b2a00;text-transform:uppercase;letter-spacing:.02em;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.pet-card.featured{box-shadow:0 0 0 2px #f5b400,0 6px 18px rgba(245,180,0,.18)}
 .pt-badge { position: absolute; top: 12px; left: 12px; font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 50px; color: #fff; text-transform: uppercase; }
 .pt-wish { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; background: rgba(255,255,255,.9); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; border: none; opacity: 0; transition: all var(--trans); transform: scale(0.8); }
 .pet-card:hover .pt-wish { opacity: 1; transform: scale(1); }
@@ -475,6 +486,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
 .fb-social { display: flex; gap: 10px; }
 .fsoc { width: 38px; height: 38px; border-radius: 10px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; transition: all var(--trans); color: white; }
 .fsoc:hover { background: var(--orange); border-color: var(--orange); }
+.fc .fsoc{display:flex;padding:0;margin:0;color:#fff;font-size:16px;line-height:1}
 .fc h4 { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #fff; margin-bottom: 16px; }
 .fc a { display: block; font-size: 14px; color: rgba(255,255,255,.6); padding: 4px 0; transition: color var(--trans); margin-bottom: 6px; }
 .fc a:hover { color: var(--orange); }
@@ -767,7 +779,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
   .find-card { padding: 24px 16px !important; }
 }
 </style>
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "OnlineStore", "@id": "https://puppyplace.ng/#org", "name": "PuppyPlace.ng", "url": "https://puppyplace.ng/", "logo": "https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png", "description": "Online pet store in Nigeria: pet food, toys, grooming and health products with delivery nationwide, plus pets for sale and adoption.", "email": "hello@puppyplace.ng", "telephone": "+2348156740438", "areaServed": {"@type": "Country", "name": "Nigeria"}, "contactPoint": {"@type": "ContactPoint", "telephone": "+2348156740438", "email": "hello@puppyplace.ng", "contactType": "customer service", "areaServed": "NG", "availableLanguage": "English"}, "sameAs": ["https://www.instagram.com/puppyplace_ng", "https://www.tiktok.com/@puppyplace.ng", "https://www.facebook.com/puppyplace_ng"]}, {"@type": "WebSite", "@id": "https://puppyplace.ng/#website", "name": "PuppyPlace.ng", "url": "https://puppyplace.ng/", "publisher": {"@id": "https://puppyplace.ng/#org"}, "potentialAction": {"@type": "SearchAction", "target": {"@type": "EntryPoint", "urlTemplate": "https://puppyplace.ng/shop.html?q={search_term_string}"}, "query-input": "required name=search_term_string"}}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "OnlineStore", "@id": "https://puppyplace.ng/#org", "name": "PuppyPlace.ng", "url": "https://puppyplace.ng/", "logo": "https://puppyplace.ng/img/851017C8-BF5F-41F8-96D2-8F191E7D2833.png", "description": "Online pet store in Nigeria: pet food, toys, grooming and health products with delivery nationwide, plus pets for sale and adoption.", "email": "hello@puppyplace.ng", "telephone": "+2348156740438", "areaServed": {"@type": "Country", "name": "Nigeria"}, "contactPoint": {"@type": "ContactPoint", "telephone": "+2348156740438", "email": "hello@puppyplace.ng", "contactType": "customer service", "areaServed": "NG", "availableLanguage": "English"}, "sameAs": ["https://www.instagram.com/puppyplace_ng", "https://www.tiktok.com/@puppyplace.ng", "https://www.facebook.com/thepuppyplace.ng", "https://x.com/puppyplaceng"]}, {"@type": "WebSite", "@id": "https://puppyplace.ng/#website", "name": "PuppyPlace.ng", "url": "https://puppyplace.ng/", "publisher": {"@id": "https://puppyplace.ng/#org"}, "potentialAction": {"@type": "SearchAction", "target": {"@type": "EntryPoint", "urlTemplate": "https://puppyplace.ng/shop.html?q={search_term_string}"}, "query-input": "required name=search_term_string"}}]}</script>
 </head>
 <body>
 
@@ -788,8 +800,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
 
 <div class="mob-bar">
   <a href="/" class="mob-logo">
-    <div class="mob-logo-icon">🐾</div>
-    <div class="mob-logo-text">Puppy<span>Place</span></div>
+    <div class="mob-logo-text"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:24px;width:auto;display:block"/></div>
   </a>
   <div class="mob-right">
     <div class="mob-ico" onclick="openWishlist()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="mob-badge" id="mwBadge">0</span></div>
@@ -811,7 +822,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
 <div class="mob-nav-overlay" id="mobNavOverlay" onclick="closeMobNav()"></div>
 <div class="mob-nav" id="mobNav">
   <div class="mob-nav-head">
-    <div class="mob-nav-logo">Puppy<span>Place</span>.ng</div>
+    <div class="mob-nav-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:24px;width:auto;display:block"/></div>
     <button class="mob-nav-close" onclick="closeMobNav()">✕</button>
   </div>
   <div class="mob-nav-body">
@@ -838,11 +849,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
 <header class="site-header">
   <div class="header-inner">
     <a href="/" class="logo">
-      <div class="logo-icon">🐾</div>
-      <div>
-        <div class="logo-name">Puppy<span>Place</span></div>
-        <div class="logo-tag">.ng — Nigeria's Pet Shop</div>
-      </div>
+      <img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:30px;width:auto;display:block"/>
     </a>
     <div class="header-search">
       <select>
@@ -940,7 +947,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
         <div class="hero-left">
           <div class="hero-eyebrow">🇳🇬 Online Pet Store in Nigeria</div>
           <h1>Everything Your Pet<br><em>Loves</em>, Delivered.</h1>
-          <p class="hero-desc">Food, toys, grooming, accessories &amp; healthcare — plus find your next companion from verified breeders nationwide.</p>
+          <p class="hero-desc">Food, toys, grooming, accessories &amp; healthcare — plus find your next companion from breeders and owners nationwide.</p>
           <div class="hero-btns">
             <button class="btn-primary" onclick="document.getElementById('products').scrollIntoView({behavior:'smooth'})">🛍️ Shop Now</button>
             <button class="btn-dark" onclick="document.getElementById('pets').scrollIntoView({behavior:'smooth'})">🐾 Adopt a Pet</button>
@@ -1024,7 +1031,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
         <div class="sec-head">
           <div class="sec-head-left"><div class="sec-head-label">Adopt &amp; Buy</div><h2>Find Your <span>Companion</span></h2></div>
         </div>
-        <div class="pet-grid" id="petGrid"></div>
+        <div id="petGrid"></div>
         <div class="see-more-wrap">
           <a href="/pets.html" class="see-more-btn">🐾 See All Pets for Sale &amp; Adoption →</a>
         </div>
@@ -1071,11 +1078,11 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
 <footer>
   <div class="footer-inner">
     <div class="fc">
-      <div style="font-size:24px;font-weight:900;color:#fff;margin-bottom:4px;">Puppy<span style="color:var(--orange)">Place</span></div>
+      <div style="margin-bottom:10px;"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:30px;width:auto;display:block"/></div>
       <p class="fb-desc">Your online pet store in Nigeria. We deliver quality pet food, accessories, healthcare &amp; more — right to your door.</p>
       <div class="fb-social">
         <a class="fsoc" href="https://wa.me/2348156740438" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
-        <a class="fsoc" href="https://www.instagram.com/puppyplace_ng" target="_blank" rel="noopener me" aria-label="Instagram">📸</a>
+        <span data-pp-socials data-class="fsoc" style="display:contents"></span>
       </div>
     </div>
     <div class="fc">
@@ -1376,7 +1383,15 @@ const N8N_WEBHOOK_URL     = (window.PPCONFIG && window.PPCONFIG.N8N_WEBHOOK_URL)
 const ppSize = (u, w) => (typeof u === 'string' && /^(https:\/\/puppyplace\.ng)?\/img\//.test(u) && !u.includes('?')) ? `${u}?w=${w}` : u;
 // Photo links from the database point at Cloudflare's cached copies (/img/) rather
 // than Supabase, so visitors' downloads don't use up the Supabase plan.
-const ppCdnFetch = (input, init) => fetch(input, init).then(async (res) => {
+// Public reads (posts, products, shop settings) go through puppyplace.ng/sb/,
+// which answers from Cloudflare's cache instead of Supabase for every visitor.
+const ppPublicRead = (input, init) => {
+  const u = typeof input === 'string' ? input : (input && input.url) || '';
+  const base = (window.PPCONFIG && window.PPCONFIG.SUPABASE_URL) || '';
+  const m = base && u.startsWith(base + '/rest/v1/') && u.slice(base.length + 9).match(/^(blog_posts|shop_products|store_settings)(\?|$)/);
+  return m && (!init || !init.method || init.method === 'GET') ? '/sb/rest/v1/' + u.slice(base.length + 9) : input;
+};
+const ppCdnFetch = (input, init) => fetch(ppPublicRead(input, init), init).then(async (res) => {
   if (res.status === 204 || !/json/.test(res.headers.get('Content-Type') || '')) return res;
   const text = (await res.text()).replace(/https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/hero-images\//g, '/img/');
   return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
@@ -1830,11 +1845,13 @@ async function renderPets() {
       Reptile:    { e: '🦎', bg: 'linear-gradient(135deg,#f1f8e9,#dcedc8)' },
     };
     const def = { e: '🐾', bg: 'linear-gradient(135deg,#fafafa,#f0f0f0)' };
-    g.innerHTML = pets.map(p => {
+    const card = p => {
       const { e, bg } = typeMap[p.type] || def;
       const isAdopt = p.listing_type === 'adoption';
       // Sold (or adopted): still shown, stamped and greyed, after the pets still available.
       const sold = Boolean(p.sold_at);
+      // Featured in Admin → Pets: the server already puts these first.
+      const featured = !sold && p.featured_until && Date.parse(p.featured_until) > Date.now();
       const soldLabel = isAdopt ? 'Adopted' : 'Sold';
       const badge = sold ? soldLabel : isAdopt ? 'Adopt' : 'For Sale';
       const bdgCls = sold ? 'lbl-sold' : isAdopt ? 'lbl-new' : 'lbl-hot';
@@ -1846,11 +1863,12 @@ async function renderPets() {
       const imgHtml = p.image_url
         ? `<img src="${escHtml(ppSize(p.image_url, 600))}" alt="${escHtml(p.breed || p.type)}" style="width:100%;height:100%;object-fit:cover;"/>`
         : `<span style="font-size:58px">${e}</span>`;
-      return `<div class="pet-card${sold ? ' sold' : ''}" onclick="openPetModal('${escHtml(p.id)}')" style="cursor:pointer;">
+      return `<div class="pet-card${sold ? ' sold' : ''}${featured ? ' featured' : ''}" onclick="openPetModal('${escHtml(p.id)}')" style="cursor:pointer;">
         <div class="pt-img" style="${p.image_url ? 'background:#f5f5f5' : `background:${bg}`}">
           <span class="pt-badge ${bdgCls}">${badge}</span>
           ${imgHtml}
           ${sold ? `<span class="pt-stamp">${soldLabel}</span>` : ''}
+          ${featured ? '<span class="pt-feat">⭐ Featured</span>' : ''}
         </div>
         <div class="pt-body">
           <div class="pt-breed">${escHtml(p.type)}${p.pedigree ? ` · ${p.pedigree === 'pedigree' ? 'Pedigree' : 'Non-Pedigree'}` : ''}</div>
@@ -1866,6 +1884,42 @@ async function renderPets() {
             ${wa && p.slug ? `<a href="/pets/${encodeURIComponent(p.slug)}?contact=whatsapp" class="btn-primary pt-cta" onclick="event.stopPropagation()">Contact</a>` : ''}
           </div>
         </div>
+      </div>`;
+    };
+
+    // Grouped by breed, at most 8 a group: these breeds first, in this order, then
+    // any other breed with at least 5 listings (most listed first), then the rest
+    // together. Each group links to its breed's page on the pets page.
+    const PER_GROUP = 8, MIN_GROUP = 5;
+    const FIRST = ['german-shepherd', 'lhasa-apso', 'american-eskimo'];
+    const byBreed = new Map();
+    for (const p of pets) {
+      if (!p.breed_slug) continue;
+      if (!byBreed.has(p.breed_slug)) byBreed.set(p.breed_slug, []);
+      byBreed.get(p.breed_slug).push(p);
+    }
+    const slugs = [
+      ...FIRST.filter(k => byBreed.has(k)),
+      ...[...byBreed.keys()].filter(k => !FIRST.includes(k) && byBreed.get(k).length >= MIN_GROUP)
+        .sort((x, y) => byBreed.get(y).length - byBreed.get(x).length),
+    ];
+    const groups = slugs.map(k => {
+      const list = byBreed.get(k);
+      const name = list[0].breed_name;
+      return { name, list, href: list[0].breed_page || '/pets.html', more: `See all ${name} listings` };
+    });
+    const grouped = new Set(groups.flatMap(gr => gr.list));
+    const rest = pets.filter(p => !grouped.has(p));
+    if (rest.length) groups.push({ name: groups.length ? 'More Pets' : 'Pets', list: rest, href: '/pets.html', more: 'See all pets' });
+    g.innerHTML = groups.map(gr => {
+      const n = gr.list.length;
+      return `<div class="pet-group">
+        <div class="pet-group-head">
+          <h3>${escHtml(gr.name)}<small>${n} listing${n === 1 ? '' : 's'}</small></h3>
+          <a class="pet-group-more" href="${escHtml(gr.href)}">See more →</a>
+        </div>
+        <div class="pet-grid">${gr.list.slice(0, PER_GROUP).map(card).join('')}</div>
+        ${n > PER_GROUP ? `<div class="pet-group-foot"><a href="${escHtml(gr.href)}">${escHtml(gr.more)} (${n}) →</a></div>` : ''}
       </div>`;
     }).join('');
   } catch (err) {

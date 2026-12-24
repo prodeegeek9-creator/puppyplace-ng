@@ -11,3 +11,5 @@ supabase
 templates
 breeds
 apps
+content
+blog-posts.gen.js
