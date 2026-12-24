@@ -28,11 +28,13 @@ export async function saveToken(t: string | null) {
 export class ApiError extends Error {
   status: number;
   login: boolean;
+  rules: boolean; // the community rules come first (lib/community.ts)
   details: string[];
   constructor(message: string, status: number, body: any) {
     super(message);
     this.status = status;
     this.login = Boolean(body?.login) || status === 401;
+    this.rules = Boolean(body?.rules);
     this.details = Array.isArray(body?.details) ? body.details : [];
   }
 }
@@ -78,6 +80,7 @@ export type Pet = {
   dewormed?: boolean;
   vaccinated?: boolean;
   sold_at?: string | null;
+  featured_until?: string | null;
   created_at?: string;
   contact?: boolean;
   active?: boolean;
@@ -94,7 +97,7 @@ export type Thread = {
   with: string;
   unread: number;
   flagged: boolean;
-  last: string | null;
+  last: { body: string; sender: 'buyer' | 'seller' } | null;
   last_message_at: string;
 };
 

@@ -6,17 +6,14 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Empty } from '@/components/ui';
+import { Composer } from '@/components/composer';
+import { Empty, KeyboardView } from '@/components/ui';
 import { useTheme } from '@/constants/theme';
 import { api, errorText, sized, timeAgo, type Message } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -28,7 +25,6 @@ type ThreadInfo = { id: string; slug: string; breed: string; role: 'buyer' | 'se
 // message to a pet's seller (/api/dm/send { slug, body }).
 export default function Chat() {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
   const { id, slug } = useLocalSearchParams<{ id: string; slug?: string }>();
   const isNew = id === 'new';
   const { account } = useAuth();
@@ -110,10 +106,7 @@ export default function Chat() {
   const petSlug = isNew ? slug : thread?.slug;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: t.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+    <KeyboardView>
       <Stack.Screen
         options={{
           title,
@@ -147,7 +140,9 @@ export default function Chat() {
           ref={list}
           data={messages}
           keyExtractor={(m, i) => `${m.created_at}-${i}`}
+          style={{ backgroundColor: t.background }}
           contentContainerStyle={{ padding: 12, gap: 8, flexGrow: 1 }}
+          keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
           ListHeaderComponent={
             <Text style={[styles.notice, { color: t.textSecondary, backgroundColor: t.surface }]}>
@@ -184,25 +179,15 @@ export default function Chat() {
         </Text>
       ) : null}
 
-      <View style={[styles.composer, { borderColor: t.border, paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder={isNew ? 'Hi, is this pet still available?' : 'Write a reply'}
-          placeholderTextColor={t.textSecondary}
-          multiline
-          maxLength={1000}
-          style={[styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.surface }]}
-        />
-        <Pressable
-          onPress={send}
-          disabled={sending || !text.trim()}
-          accessibilityLabel="Send"
-          style={[styles.send, { backgroundColor: t.brand, opacity: sending || !text.trim() ? 0.5 : 1 }]}>
-          {sending ? <ActivityIndicator color="#fff" /> : <Ionicons name="send" size={18} color="#fff" />}
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+      <Composer
+        value={text}
+        onChange={setText}
+        onSend={send}
+        busy={sending}
+        placeholder={isNew ? 'Hi, is this pet still available?' : 'Write a reply'}
+        max={1000}
+      />
+    </KeyboardView>
   );
 }
 
@@ -214,7 +199,4 @@ const styles = StyleSheet.create({
   hint: { fontSize: 14, textAlign: 'center', marginTop: 24, paddingHorizontal: 20, lineHeight: 20 },
   bubble: { maxWidth: '82%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 },
   warn: { fontSize: 13, fontWeight: '700', paddingHorizontal: 12, paddingVertical: 6 },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 10, borderTopWidth: 1 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 15, maxHeight: 120 },
-  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

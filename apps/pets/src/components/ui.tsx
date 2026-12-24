@@ -1,8 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import type { ComponentProps, ReactNode } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,7 +17,7 @@ import {
 
 import { useTheme } from '@/constants/theme';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
+export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export function Button({
   title,
@@ -38,11 +42,14 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       onPress={onPress}
       disabled={disabled || busy}
       style={({ pressed }) => [
         styles.btn,
-        { backgroundColor: bg, borderColor: kind === 'outline' ? t.brand : bg, opacity: disabled ? 0.5 : pressed ? 0.85 : 1 },
+        // The border lies on top of the background, so in the same colour it would
+        // show as a darker ring on Android once the button fades.
+        { backgroundColor: bg, borderColor: kind === 'outline' ? t.brand : 'transparent', opacity: disabled ? 0.5 : pressed ? 0.85 : 1 },
         style,
       ]}>
       {busy ? (
@@ -119,7 +126,30 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
   );
 }
 
+// Keeps what is being typed above the keyboard. Android needs it as well: apps
+// fill the whole screen there now, and the keyboard opens on top of them.
+export function KeyboardView({ children, enabled }: { children: ReactNode; enabled?: boolean }) {
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={enabled} keyboardVerticalOffset={useHeaderHeight()}>
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
+// A screen with fields to fill in. On iPhone the list itself makes room for the
+// keyboard, which also works in the sheets that don't reach the top.
+export function Form({ children }: { children: ReactNode }) {
+  return (
+    <KeyboardView enabled={Platform.OS === 'android'}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
+        {children}
+      </ScrollView>
+    </KeyboardView>
+  );
+}
+
 export const styles = StyleSheet.create({
+  form: { padding: 16, paddingBottom: 48 },
   btn: {
     minHeight: 48,
     borderRadius: 50,

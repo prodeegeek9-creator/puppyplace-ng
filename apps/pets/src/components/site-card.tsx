@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ArrowIco, CalIco, HeartIco, PinIco, ShieldOkIco } from '@/components/site-icons';
 import { photosOf, sized, type Pet } from '@/lib/api';
-import { C, F, fmtNaira, genderOf, shadow, TYPE_BG, TYPE_EMOJI } from '@/lib/site';
+import { C, F, fmtNaira, genderOf, isFeatured, shadow, TYPE_BG, TYPE_EMOJI } from '@/lib/site';
 
 type Props = { pet: Pet; saved: boolean; onHeart: (id: Pet['id']) => void; list: boolean };
 
@@ -16,6 +16,7 @@ export const SiteCard = memo(function SiteCard({ pet: p, saved, onHeart, list }:
   const isAdopt = p.listing_type === 'adoption';
   const sold = Boolean(p.sold_at);
   const soldLabel = isAdopt ? 'Adopted' : 'Sold';
+  const featured = isFeatured(p);
   const img = photosOf(p)[0];
   const g = genderOf(p);
   const gSym = ({ Male: '♂', Female: '♀', Pair: '⚤' } as Record<string, string>)[g];
@@ -24,7 +25,7 @@ export const SiteCard = memo(function SiteCard({ pet: p, saved, onHeart, list }:
   const grad = TYPE_BG[p.type] || ['#fafafa', '#f0f0f0'];
 
   return (
-    <View style={[s.card, list && s.cardList]}>
+    <View style={[s.card, list && s.cardList, featured && s.cardFeatured]}>
       <Pressable onPress={open} style={[s.img, list && s.imgList, { backgroundColor: img ? '#f1f2f4' : undefined }]} accessible={false}>
         {img ? null : <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
         <View style={[StyleSheet.absoluteFill, s.center, sold && s.soldImg]}>
@@ -40,6 +41,11 @@ export const SiteCard = memo(function SiteCard({ pet: p, saved, onHeart, list }:
         {sold ? (
           <View style={[StyleSheet.absoluteFill, s.center]} pointerEvents="none">
             <Text style={s.stamp}>{soldLabel.toUpperCase()}</Text>
+          </View>
+        ) : null}
+        {featured ? (
+          <View style={s.featured}>
+            <Text style={s.featuredText}>⭐ Featured</Text>
           </View>
         ) : null}
       </Pressable>
@@ -117,6 +123,7 @@ export const SiteCard = memo(function SiteCard({ pet: p, saved, onHeart, list }:
 const s = StyleSheet.create({
   card: { flex: 1, backgroundColor: C.white, borderWidth: 1, borderColor: C.border, borderRadius: 14, overflow: 'hidden', ...shadow },
   cardList: { flexDirection: 'row' },
+  cardFeatured: { boxShadow: `0 0 0 2px ${C.gold}, 0 6px 18px rgba(245,180,0,0.18)`, elevation: 0 },
   img: { aspectRatio: 1.45, overflow: 'hidden' },
   imgList: { width: 132, aspectRatio: undefined, alignSelf: 'stretch' },
   center: { alignItems: 'center', justifyContent: 'center' },
@@ -124,6 +131,8 @@ const s = StyleSheet.create({
   emoji: { fontSize: 48 },
   badge: { position: 'absolute', top: 12, left: 12, backgroundColor: C.orange, borderRadius: 50, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { color: C.white, fontSize: 10, fontFamily: F[700], textTransform: 'uppercase', letterSpacing: 0.2 },
+  featured: { position: 'absolute', left: 12, bottom: 12, backgroundColor: C.gold, borderRadius: 50, paddingHorizontal: 10, paddingVertical: 4, boxShadow: '0 2px 6px rgba(0,0,0,0.18)' },
+  featuredText: { color: C.goldText, fontSize: 10.5, fontFamily: F[800], textTransform: 'uppercase', letterSpacing: 0.2 },
   stamp: {
     transform: [{ rotate: '-14deg' }],
     borderWidth: 3,

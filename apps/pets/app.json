@@ -34,10 +34,16 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": true
+        }
+      ],
+      [
         "expo-image-picker",
         {
-          "photosPermission": "PuppyPlace Pets uses your photos so you can add pictures of the pet you are listing.",
-          "cameraPermission": "PuppyPlace Pets uses the camera so you can take pictures of the pet you are listing.",
+          "photosPermission": "PuppyPlace Pets uses your photos so you can add pictures to a listing or a community post.",
+          "cameraPermission": "PuppyPlace Pets uses the camera so you can take pictures for a listing or a community post.",
           "microphonePermission": false
         }
       ],

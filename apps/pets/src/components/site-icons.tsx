@@ -1,7 +1,9 @@
 // The SVG icons of puppyplace.ng/pets.html, path for path.
+import type { ReactNode } from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 type P = { size?: number; color?: string; fill?: string };
+const SOCIAL = 'rgba(255,255,255,0.75)';
 
 export const SearchIco = ({ size = 22, color = '#fff', sw = 2 }: P & { sw?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round">
@@ -16,8 +18,8 @@ export const HeartIco = ({ size = 22, color = '#fff', fill = 'none', sw = 2 }: P
   </Svg>
 );
 
-export const ChatIco = ({ size = 22, color = '#fff' }: P) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+export const ChatIco = ({ size = 22, color = '#fff', sw = 2 }: P & { sw?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
     <Path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
   </Svg>
 );
@@ -29,18 +31,38 @@ export const UserIco = ({ size = 22, color = '#fff' }: P) => (
   </Svg>
 );
 
-export const ShieldPlusIco = ({ size = 26, color }: P) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round">
-    <Path d="M12 2.5 4 5.5v6c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10v-6l-8-3Z" />
-    <Path d="M12 7.5v8M8 11.5h8" strokeLinecap="round" />
+// The tab bar's icons (pp-account.js); the people and the bell are the app's own, in their style.
+export const HomeIco = ({ size = 22, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
   </Svg>
 );
 
-export const TruckIco = ({ color }: P) => (
-  <Svg width={28} height={26} viewBox="0 0 26 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round">
-    <Path d="M2 5h13v11H2zM15 9h5l3.5 4v3H15z" />
-    <Circle cx="6.5" cy="18" r="2" fill="#151513" />
-    <Circle cx="19" cy="18" r="2" fill="#151513" />
+export const PawIco = ({ size = 22, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx="7" cy="9" r="2" />
+    <Circle cx="12" cy="6" r="2" />
+    <Circle cx="17" cy="9" r="2" />
+    <Path d="M12 12c-3 0-6 3.5-6 6 0 1.6 1.3 2.5 3 2.5 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.7 0 3-.9 3-2.5 0-2.5-3-6-6-6z" />
+  </Svg>
+);
+
+export const PeopleIco = ({ size = 22, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx="9" cy="8" r="3.5" />
+    <Path d="M2.5 20c0-3.4 2.9-5.8 6.5-5.8s6.5 2.4 6.5 5.8M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.7c2.1.8 3.5 2.8 3.5 5.3" />
+  </Svg>
+);
+
+export const BellIco = ({ size = 22, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-3 8.5-3 8.5h18s-3-2-3-8.5M13.7 20.5a2 2 0 0 1-3.4 0" />
+  </Svg>
+);
+
+export const PlusIco = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round">
+    <Path d="M12 5v14M5 12h14" />
   </Svg>
 );
 
@@ -112,8 +134,8 @@ export const CalIco = ({ color }: P) => (
   </Svg>
 );
 
-export const ShieldOkIco = ({ color }: P) => (
-  <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinejoin="round">
+export const ShieldOkIco = ({ size = 13, color, sw = 2.2 }: P & { sw?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={sw} strokeLinejoin="round">
     <Path d="M12 2.5 4 5.5v6c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10v-6l-8-3Z" />
     <Path d="m8.5 12 2.5 2.5 4.5-5" strokeLinecap="round" />
   </Svg>
@@ -124,3 +146,36 @@ export const ArrowIco = ({ color }: P) => (
     <Path d="M5 12h14M13 6l6 6-6 6" />
   </Svg>
 );
+
+// The footer's social accounts, as in pp-socials.js. `off` greys one out.
+export const SOCIALS: { name: string; url: string; off?: boolean; icon: ReactNode }[] = [
+  {
+    name: 'Facebook',
+    url: 'https://www.facebook.com/thepuppyplace.ng',
+    icon: <Path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v7h4v-7h3l.5-4h-3.5V9c0-.6.4-1 1-1Z" fill={SOCIAL} />,
+  },
+  {
+    name: 'Instagram',
+    url: 'https://www.instagram.com/puppyplace_ng',
+    off: true,
+    icon: (
+      <>
+        <Rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke={SOCIAL} strokeWidth={2} />
+        <Circle cx="12" cy="12" r="4" fill="none" stroke={SOCIAL} strokeWidth={2} />
+        <Circle cx="17.3" cy="6.7" r="1.2" fill={SOCIAL} />
+      </>
+    ),
+  },
+  {
+    name: 'TikTok',
+    url: 'https://www.tiktok.com/@puppyplace.ng',
+    icon: (
+      <Path d="M16.6 2h-3.4v13.4a2.9 2.9 0 1 1-2.1-2.8V9.1a6.4 6.4 0 1 0 5.5 6.3V8.6a8 8 0 0 0 4.4 1.3V6.5a4.5 4.5 0 0 1-4.4-4.5Z" fill={SOCIAL} />
+    ),
+  },
+  {
+    name: 'X',
+    url: 'https://x.com/puppyplaceng',
+    icon: <Path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.3l-4.9-6.4L5.2 21H2.1l7.3-8.3L1.8 3h6.4l4.4 5.9L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z" fill={SOCIAL} />,
+  },
+];

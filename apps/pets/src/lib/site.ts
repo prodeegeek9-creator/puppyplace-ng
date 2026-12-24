@@ -20,16 +20,18 @@ export const C = {
   heading: '#111111',
   soldGray: '#6b7280',
   stamp: '#d32f2f',
+  gold: '#f5b400',
+  goldText: '#3b2a00',
 };
 
-// Plus Jakarta Sans for the page, Nunito for the logo (loaded in app/_layout.tsx)
+// Plus Jakarta Sans for the page, Nunito for the tab bar (loaded in app/_layout.tsx)
 export const F = {
   400: 'PlusJakartaSans_400Regular',
   500: 'PlusJakartaSans_500Medium',
   600: 'PlusJakartaSans_600SemiBold',
   700: 'PlusJakartaSans_700Bold',
   800: 'PlusJakartaSans_800ExtraBold',
-  logo: 'Nunito_900Black',
+  tab: 'Nunito_700Bold',
 } as const;
 
 // box-shadow: 0 2px 10px rgba(16,24,40,.06)
@@ -136,6 +138,9 @@ export function matches(p: Pet, s: Filters) {
   return true;
 }
 
+// Featured in the site's Admin (⭐) and not sold: shown first, with a badge.
+export const isFeatured = (p: Pet) => !p.sold_at && Boolean(p.featured_until) && Date.parse(p.featured_until!) > Date.now();
+
 export function sortPets(pets: Pet[], sort: Filters['sort']) {
   let out = pets;
   if (sort !== 'newest') {
@@ -148,8 +153,8 @@ export function sortPets(pets: Pet[], sort: Filters['sort']) {
       return (x - y) * dir;
     });
   }
-  // Sold pets after the ones still available, whatever the sort.
-  return [...out.filter((p) => !p.sold_at), ...out.filter((p) => p.sold_at)];
+  // Featured pets first, sold ones last, whatever the sort.
+  return [...out.filter(isFeatured), ...out.filter((p) => !p.sold_at && !isFeatured(p)), ...out.filter((p) => p.sold_at)];
 }
 
 export const AGE_OPTIONS = [
@@ -194,5 +199,5 @@ export const DEFAULT_HERO = {
     { text: 'Find Your Perfect Pet', accent: '', after: '' },
     { text: 'in ', accent: 'Nigeria', after: '' },
   ],
-  sub: 'Buy, sell or adopt healthy dogs, cats, birds, rabbits and more from trusted breeders across Nigeria.',
+  sub: 'Buy, sell or adopt dogs, cats, birds, rabbits and more from breeders and owners across Nigeria.',
 };

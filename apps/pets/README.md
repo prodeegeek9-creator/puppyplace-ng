@@ -10,11 +10,16 @@ database: listings, accounts, messages and photos are the same as on the site.
 
 | Tab / screen | What it does | Site API |
 |---|---|---|
-| **Pets** (home) | A native copy of puppyplace.ng/pets.html as it looks on a phone: dark nav (search, saved, messages, account, Contact Us), hero with search and trust row, type pills, Filters panel (type, age, gender, location, vaccinated, price), sort, grid/list cards with hearts (saved on the phone), the buying and selling text, browse links, questions and footer. Same fonts (Plus Jakarta Sans, Nunito), colours, icons and filter rules as `templates/pets.html` and `pet-cards.js`; keep them in step when the page changes | `GET /api/pets`, `GET /api/pets-page` (new) |
+| **Home** | A native copy of puppyplace.ng/pets.html as it looks on a phone: dark nav (logo, search, saved, messages), hero with search and trust row, the listings (type pills, filters, sort, grid/list cards with hearts), the buying and selling text, browse links, questions and footer with the social links. Same fonts (Plus Jakarta Sans, Nunito), colours, icons and filter rules as `templates/pets.html`, `pet-cards.js` and `pp-socials.js`; keep them in step when the page changes | `GET /api/pets`, `GET /api/pets-page` (new) |
+| **Pets** | The same listings on their own, with the search always on screen | `GET /api/pets` |
+| **Sell** | Photos (gallery or camera, up to 6), type, breed, sale or adoption, price, age, location, description, health. Saved **pending** until approved in Admin → Pets, as with the WhatsApp assistant | `POST /api/me/listing` (new) |
+| **Community** | Threads by topic (pet care, breeds, lost & found, show off) with photos, comments, answers and likes; new post; report, block and delete; an Activity screen behind the bell, with a badge for what is new; the rules, asked once before the first post. Says "opening soon" until the site has it. See `docs/community.md` | `/api/community/*` (new) |
+| **Account** | WhatsApp sign in, my listings with status and views, mark sold, my posts, blocked people, community rules, log out | `/api/auth/*`, `GET /api/me` |
 | **Pet page** | Photos, price, details, description, share. **WhatsApp** opens a chat with the seller; **Message** writes to them in the app. On your own listing: mark as sold / available | `GET /api/contact`, `POST /api/me/sold` |
-| **List a pet** | Photos (gallery or camera, up to 6), type, breed, sale or adoption, price, age, location, description, health. Saved **pending** until approved in Admin → Pets, as with the WhatsApp assistant | `POST /api/me/listing` (new) |
-| **Messages** | Conversations as buyer or seller, unread badge, reply, report. Updates every 20 seconds while open | `/api/dm/*` |
-| **Account** | WhatsApp sign in, my listings with status and views, mark sold, log out | `/api/auth/*`, `GET /api/me` |
+| **Messages** | The icon at the top right of every tab, with how many conversations have something new. Conversations as buyer or seller, reply, report. Updates every 20 seconds while open | `/api/dm/*` |
+
+The tabs are the first five: Home, Pets, Sell, Community, Account. The bar looks
+like the site's own on phones (`pp-account.js`), with the raised Sell button.
 
 Sign in is the website's: a WhatsApp number and a 6-digit code. The app keeps
 the session token in the phone's secure storage (Keychain / Keystore) and sends
@@ -31,6 +36,8 @@ Deploy the site before releasing the app.
 - Every signed-in route accepts that token in an `Authorization: Bearer u1.…`
   header as well as the `pp_s` cookie.
 - `GET /api/pets-page`: the words and links of `/pets.html` below the listings (and the hero title), as data, so the app's home matches the page.
+- `/api/community/*`: the Community tab, with its queue in Admin → Community.
+  Needs `supabase/community.sql`, run once (`docs/community.md`).
 - `POST /api/me/listing`: a signed-in seller lists a pet (same fields as
   `/api/seller-listings`; photos as `data:` URIs). Pending until approved, owned
   by the account's number, at most 5 a day per account. The admin alert
@@ -44,8 +51,9 @@ npm install
 npx expo start
 ```
 
-The app uses `expo-secure-store` and `expo-image-picker`, which Expo Go
-includes, so you can scan the QR code with **Expo Go** (Android) or the Camera
+The app uses `expo-secure-store`, `expo-image-picker` and
+`expo-image-manipulator` (photos are made small before they are sent), which
+Expo Go includes, so you can scan the QR code with **Expo Go** (Android) or the Camera
 app (iPhone). It talks to the live puppyplace.ng.
 
 Checks: `npm run typecheck`.

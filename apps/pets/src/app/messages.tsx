@@ -7,6 +7,7 @@ import { Button, Empty } from '@/components/ui';
 import { useTheme } from '@/constants/theme';
 import { api, errorText, sized, timeAgo, type Thread } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { setUnreadMessages } from '@/lib/messages';
 
 export default function Messages() {
   const t = useTheme();
@@ -18,7 +19,9 @@ export default function Messages() {
   const load = useCallback(async () => {
     try {
       const r = await api<{ threads: Thread[] }>('/api/dm/threads');
-      setThreads(r.threads || []);
+      const list = r.threads || [];
+      setThreads(list);
+      setUnreadMessages(list.filter((x) => x.unread).length);
       setError(null);
     } catch (e) {
       setError(errorText(e));
@@ -71,35 +74,35 @@ export default function Messages() {
         <Empty icon="chatbubbles-outline" title="No messages yet" text="Open a pet and tap Message to ask the seller about it." />
       }
       renderItem={({ item }) => (
-          <Pressable
-            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })}
-            style={[styles.row, { borderColor: t.border }]}>
-            <View style={[styles.photo, { backgroundColor: t.surface }]}>
-              {item.photo ? <Image source={sized(item.photo, 200)} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <View style={styles.line}>
-                <Text numberOfLines={1} style={[styles.name, { color: t.text }]}>
-                  {item.with}
-                </Text>
-                <Text style={{ color: t.textSecondary, fontSize: 12 }}>{timeAgo(item.last_message_at)}</Text>
-              </View>
-              <Text numberOfLines={1} style={{ color: t.textSecondary, fontSize: 13, fontWeight: '700' }}>
-                {item.role === 'seller' ? 'About your ' : ''}
-                {item.breed}
+        <Pressable
+          onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })}
+          style={[styles.row, { borderColor: t.border }]}>
+          <View style={[styles.photo, { backgroundColor: t.surface }]}>
+            {item.photo ? <Image source={sized(item.photo, 200)} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={styles.line}>
+              <Text numberOfLines={1} style={[styles.name, { color: t.text }]}>
+                {item.with}
               </Text>
-              <View style={styles.line}>
-                <Text numberOfLines={1} style={{ color: item.unread ? t.text : t.textSecondary, fontSize: 14, flex: 1, fontWeight: item.unread ? '700' : '400' }}>
-                  {item.last || ''}
-                </Text>
-                {item.unread ? (
-                  <View style={[styles.badge, { backgroundColor: t.brand }]}>
-                    <Text style={styles.badgeText}>{item.unread}</Text>
-                  </View>
-                ) : null}
-              </View>
+              <Text style={{ color: t.textSecondary, fontSize: 12 }}>{timeAgo(item.last_message_at)}</Text>
             </View>
-          </Pressable>
+            <Text numberOfLines={1} style={{ color: t.textSecondary, fontSize: 13, fontWeight: '700' }}>
+              {item.role === 'seller' ? 'About your ' : ''}
+              {item.breed}
+            </Text>
+            <View style={styles.line}>
+              <Text numberOfLines={1} style={{ color: item.unread ? t.text : t.textSecondary, fontSize: 14, flex: 1, fontWeight: item.unread ? '700' : '400' }}>
+                {item.last ? (item.last.sender === item.role ? 'You: ' : '') + item.last.body : ''}
+              </Text>
+              {item.unread ? (
+                <View style={[styles.badge, { backgroundColor: t.brand }]}>
+                  <Text style={styles.badgeText}>{item.unread}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </Pressable>
       )}
     />
   );

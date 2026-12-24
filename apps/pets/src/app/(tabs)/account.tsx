@@ -9,6 +9,7 @@ import { Button, Empty } from '@/components/ui';
 import { useTheme } from '@/constants/theme';
 import { api, errorText, photosOf, priceLabel, SITE, sized, soldWord, type Pet } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { MINE, reloadFeed } from '@/lib/community';
 import { fetchPets } from '@/lib/pets';
 
 type Stats = Record<string, { views?: number; views_week?: number; whatsapp?: number; messages?: number }>;
@@ -48,15 +49,26 @@ export default function AccountTab() {
     }, [account, load]),
   );
 
+  const row = (title: string, icon: 'open-outline' | 'chevron-forward', onPress: () => void) => (
+    <Pressable key={title} onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={[styles.link, { borderColor: t.border }]}>
+      <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>{title}</Text>
+      <Ionicons name={icon} size={16} color={t.textSecondary} />
+    </Pressable>
+  );
   const links = (
-    <View style={{ marginTop: 24 }}>
-      {LINKS.map((l) => (
-        <Pressable key={l.path} onPress={() => WebBrowser.openBrowserAsync(`${SITE}${l.path}`)} style={[styles.link, { borderColor: t.border }]}>
-          <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>{l.title}</Text>
-          <Ionicons name="open-outline" size={16} color={t.textSecondary} />
-        </Pressable>
-      ))}
-    </View>
+    <>
+      <Text style={[styles.h, { color: t.text }]}>Community</Text>
+      {account
+        ? row('My posts', 'chevron-forward', () => {
+            reloadFeed(MINE);
+            router.navigate('/community');
+          })
+        : null}
+      {account ? row('Blocked people', 'chevron-forward', () => router.push('/community/blocked')) : null}
+      {row('Community rules', 'chevron-forward', () => router.push('/community/rules'))}
+      <Text style={[styles.h, { color: t.text }]}>PuppyPlace</Text>
+      {LINKS.map((l) => row(l.title, 'open-outline', () => WebBrowser.openBrowserAsync(`${SITE}${l.path}`)))}
+    </>
   );
 
   if (!account) {
@@ -107,7 +119,7 @@ export default function AccountTab() {
       <Text style={[styles.h, { color: t.text }]}>My listings</Text>
       {error ? <Text style={{ color: t.danger }}>{error}</Text> : null}
       {listings && !listings.length ? (
-        <Empty icon="paw-outline" title="No listings yet" text="Sell or rehome a pet from the List a pet tab.">
+        <Empty icon="paw-outline" title="No listings yet" text="Sell or rehome a pet: it takes a few photos and two minutes.">
           <Button title="List a pet" onPress={() => router.navigate('/sell')} style={{ marginTop: 8 }} />
         </Empty>
       ) : null}
@@ -116,7 +128,7 @@ export default function AccountTab() {
         const n = stats?.[String(p.id)];
         const photo = photosOf(p)[0];
         const pendingEdit = edits.some((e) => String(e.pet_id) === String(p.id) && e.status === 'pending');
-        const row = (
+        const card = (
           <View style={[styles.listing, { borderColor: t.border }]}>
             <View style={[styles.thumb, { backgroundColor: t.surface }]}>
               {photo ? <Image source={sized(photo, 200)} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
@@ -147,10 +159,10 @@ export default function AccountTab() {
         );
         return p.active !== false ? (
           <Pressable key={String(p.id)} onPress={() => router.push({ pathname: '/pet/[slug]', params: { slug: p.slug } })}>
-            {row}
+            {card}
           </Pressable>
         ) : (
-          <View key={String(p.id)}>{row}</View>
+          <View key={String(p.id)}>{card}</View>
         );
       })}
       {listings?.length ? (
