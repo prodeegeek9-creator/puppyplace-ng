@@ -1465,7 +1465,7 @@ async function handleMeEdit(request, url, env, ctx) {
   const fields = Object.keys(changes).map((k) => (k === 'image_urls' ? 'photos' : k === 'specs' ? 'description' : k === 'listing_type' ? 'sale or adoption' : k));
   const list = fields.length > 1 ? `${fields.slice(0, -1).join(', ')} and ${fields.at(-1)}` : fields[0];
   const what = kind === 'remove' ? 'take down their' : `change the ${list} of their`;
-  ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `✏️ ${account.name || '+' + account.phone} asked to ${what} *${pet.breed}* listing. Review it in your site admin → Edit requests.` }));
+  ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `✏️ ${account.name || '+' + account.phone} asked to ${what} *${pet.breed}* listing.\n\nSee it in your site admin → Pets → Edit requests: ${SITE}/admin.html#edits` }));
   return userJson({ ok: true, edit: saved.body[0] });
 }
 
@@ -1768,7 +1768,7 @@ const CONTACTS_PER_HOUR = 30;
 // Words that come before most pet scams in Nigeria: a deposit, a transfer, an account number.
 const SCAM = /\b(deposit|pay(ment)? (first|before|upfront|now)|transfer|account (number|no|details)|acct|bank details|opay|palmpay|moniepoint|kuda|western union|delivery fee|caution fee|\d{10})\b/i;
 
-// Where a buyer came from, for Admin → Leads. Our own pages keep their path and
+// Where a buyer came from, for Admin → Messages. Our own pages keep their path and
 // ?query (the utm tags say which post or ad); another site keeps its address
 // without the query, which can carry tracking ids. Anything that is not a web
 // address is dropped.
@@ -2024,7 +2024,7 @@ async function handleDmReport(request, url, env, ctx) {
   if (!thread || !(thread.buyer_id === me.id || (await isSellerOf(env, me, thread)))) return userJson({ error: 'Conversation not found' }, 404);
   const reason = cleanText(b?.reason, 300) || 'No reason given';
   await sbJson(env, `pet_threads?id=eq.${thread.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ reported_at: new Date().toISOString(), report_reason: reason }) });
-  ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `🚩 A conversation about the *${thread.pet_breed}* was reported: "${reason}". See it in your site admin → Messages.` }));
+  ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `🚩 A conversation about the *${thread.pet_breed}* was reported: "${reason}".\n\nSee it in your site admin → Messages: ${SITE}/admin.html#messages` }));
   return userJson({ ok: true });
 }
 
@@ -2189,7 +2189,7 @@ async function handleBlogCommentPost(request, url, env, ctx) {
   const saved = await sbJson(env, 'blog_comments', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) });
   if (!saved.ok || !saved.body[0]) return userJson({ error: 'Could not post your comment. Try again.' }, 500);
   if (reason) {
-    ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `💬 A comment on "${row.post_title || slug}" is waiting for you: ${reason}. Publish or hide it in your site admin → Comments.` }).catch(() => {}));
+    ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `💬 A comment on "${row.post_title || slug}" is waiting for you: ${reason}.\n\nPublish or hide it in your site admin → Blog → Comments: ${SITE}/admin.html#comments` }).catch(() => {}));
     return userJson({ ok: true, held: true });
   }
   return userJson({ ok: true, held: false, comment: publicComment(saved.body[0]) });
@@ -3267,7 +3267,7 @@ async function checkPhotoDuplicates(env, limit = PHOTO_CHECK_BATCH) {
     flagged++;
     if (pet.active === false) {
       const others = list.map((d) => `*${d.breed || 'a pet'}*${d.slug ? ` (${SITE}/pets/${d.slug})` : ''}`).join(', ');
-      await sendWhatsApp(env, { to: 'owner', text: `📸 Possible double listing: the new *${pet.breed || 'pet'}* listing waiting for approval uses a photo already on ${others}. Check before approving: Admin → Pets.` });
+      await sendWhatsApp(env, { to: 'owner', text: `📸 Possible double listing: the new *${pet.breed || 'pet'}* listing waiting for approval uses a photo already on ${others}.\n\nCheck before approving, in your site admin → Pets: ${SITE}/admin.html#pets` });
     }
   }
   return { hashed: fresh.length, flagged, left: Math.max(0, todo.length - batch.length) };
@@ -3609,7 +3609,7 @@ async function handleMetaShopFeed(env) {
 
 // Where a visit began, kept for the tab: the first page and the site or post it
 // came from. A buyer who taps Contact or Send message on a pet page sends it with
-// the tap, and Admin → Leads shows it. Runs on every page, before the Pixel, and
+// the tap, and Admin → Messages shows it. Runs on every page, before the Pixel, and
 // nothing is sent from here.
 const ENTRY_JS = "(function(){try{if(localStorage.getItem('pp_notrack'))return;var s=sessionStorage;if(!s.getItem('pp_entry'))s.setItem('pp_entry',JSON.stringify({ref:document.referrer||'',page:location.pathname+location.search}));}catch(e){}})();\n";
 

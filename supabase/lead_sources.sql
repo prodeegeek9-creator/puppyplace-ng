@@ -1,5 +1,5 @@
 -- Where each buyer came from when they tapped "Contact on WhatsApp" or sent a
--- first message (Admin → Leads). Run once in Supabase → SQL Editor, after
+-- first message (Admin → Messages). Run once in Supabase → SQL Editor, after
 -- messages.sql. Safe to re-run. Until it has been run, leads are still saved
 -- and listed, just without these four.
 --

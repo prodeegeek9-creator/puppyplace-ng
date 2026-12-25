@@ -124,7 +124,8 @@ html:has(.dx-modal-bg.open,.form-bg.open,.blog-form-bg.open,.del-bg.open,.ilog-b
 .rt small.fix{color:#8a5a00;font-weight:700}
 .rt .c-pic{width:78px}
 .rt .c-num,.rt .c-when{white-space:nowrap}
-.rt .c-ref{min-width:112px}
+.rt .c-ref{min-width:148px}
+.rt .c-ref .rt-name{font-size:13px}
 .rt .c-act{width:1%}
 .rt-name{background:none;border:0;padding:0;font:800 14px/1.35 'Nunito',sans-serif;color:var(--black);text-align:left;cursor:pointer}
 button.rt-name:hover{color:var(--orange-d)}
@@ -157,8 +158,10 @@ button.pic{cursor:pointer}
 .act-btn.go:hover{background:var(--orange-d);border-color:var(--orange-d);color:#fff}
 .act-btn.go .w,.act-btn.say .w{display:inline}
 .act-btn.say{padding:0 14px}
-.rt-pets .action-btns{flex-wrap:wrap;width:126px;margin-left:auto}
-.rt-pets .act-btn.go{flex:1 1 100%}
+.rt-pets .action-btns{flex-wrap:wrap;width:104px;margin-left:auto}
+.rt-pets .act-btn{flex:1 1 40%;min-width:0}
+.rt-pets .act-btn.go{flex-basis:100%;padding:0 6px}
+@media(min-width:1400px){.rt-pets .action-btns{width:178px}.rt-pets .act-btn{flex-basis:20%}}
 .empty-table{text-align:center;padding:56px 20px;color:var(--gray);font-weight:700}
 .empty-table-ico{font-size:46px;margin-bottom:12px;opacity:.35}
 
@@ -428,9 +431,9 @@ button.pic{cursor:pointer}
 .dx-card-s{font-size:12px;color:var(--gray);font-weight:700;line-height:1.5}
 .dx-row{position:relative;display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;margin-bottom:4px;font-size:13px;font-weight:700;overflow:hidden}
 .dx-row-bar{position:absolute;inset:0 auto 0 0;background:rgba(237,100,54,.13);border-radius:0 4px 4px 0;z-index:0}
-.dx-row>span{position:relative;z-index:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dx-row>span:last-child{flex-shrink:0;color:var(--black)}
-.dx-row small{font-weight:600;color:var(--gray);margin-left:6px}
+.dx-row>span{position:relative;z-index:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.dx-row>span+span{flex-shrink:0;color:var(--black);white-space:nowrap}
+.dx-row small{font-weight:600;color:var(--gray);margin-left:6px;white-space:nowrap}
 .dx-row a:hover{color:var(--orange-d);text-decoration:underline}
 .dx-more{display:block;background:none;border:0;padding:6px 10px 0;font:800 12px/1.4 'Nunito',sans-serif;color:var(--orange-d);cursor:pointer}
 .dx-empty{font-size:13px;color:var(--gray);padding:6px 2px;line-height:1.55}
@@ -484,6 +487,7 @@ button.pic{cursor:pointer}
 .dx-modal-bg.open{display:flex}
 .dx-modal{background:var(--white);border-radius:16px;padding:0 24px 24px;width:100%;max-width:640px;max-height:calc(100vh - 40px);overflow-y:auto;overscroll-behavior:contain}
 .dx-modal.wide{max-width:860px}
+.dx-modal:focus,.sheet:focus{outline:none}
 .dx-modal-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:3;background:var(--white);padding:20px 0 12px}
 .dx-modal-h>div:first-child{min-width:0}
 .dx-modal-t{font-size:18px;font-weight:900;color:var(--black)}
@@ -537,6 +541,10 @@ button.pic{cursor:pointer}
   .sb-link .cnt{position:absolute;top:4px;left:calc(50% + 8px);margin:0}
   .sb-footer{padding:12px 8px}
 }
+@media(min-width:901px) and (max-width:1000px){
+  .rt th,.rt td{padding-left:7px;padding-right:7px}
+  .rt .c-pic{width:70px}
+}
 @media(min-width:901px){.only-m{display:none!important}}
 
 /* ── PHONES AND TABLETS ── */
@@ -554,7 +562,7 @@ button.pic{cursor:pointer}
   .bar{margin-bottom:12px}
   .bar.dash{flex-wrap:wrap;gap:8px}
   .bar.dash .bar-t{flex:1 1 100%}
-  .bar.dash .bar-b{flex:1}
+  .bar.dash .bar-b{flex:1;min-width:0}
   .bar.dash .filter-sel{flex:1;min-width:0}
   .bar-t{font-size:13px}
   .bar-b .w{display:none}
@@ -581,15 +589,15 @@ button.pic{cursor:pointer}
   .rt .c-act{width:auto;grid-column:1/-1;margin-top:9px}
   .rt .c-num{white-space:normal}
   .action-btns,.rt-pets .action-btns{width:auto;margin:0;flex-wrap:nowrap;justify-content:stretch}
-  .act-btn{height:42px;padding:0 10px;flex:1 1 auto}
+  .act-btn,.rt-pets .act-btn{height:42px;padding:0 10px;flex:1 1 auto}
   .act-btn .w{display:inline}
-  .act-btn.del{flex:0 0 46px}
+  .act-btn.del,.rt-pets .act-btn.del{flex:0 0 46px}
   .act-btn.del .w{display:none}
   .rt-pets .act-btn.go{flex:2 1 auto}
   .rt .pic{width:72px;height:72px}
-  .rt-name{font-size:15px}
+  .rt-name,.rt .c-ref .rt-name{font-size:15px}
   .rt-pets tr{grid-template-columns:72px minmax(0,1fr) auto;grid-template-areas:"pic main price" "pic who who" "pic when num" "act act act"}
-  .rt-pets .c-pic{grid-area:pic}.rt-pets .c-main{grid-area:main}.rt-pets .c-price{grid-area:price}.rt-pets .c-who{grid-area:who}.rt-pets .c-when{grid-area:when}.rt-pets .c-num{grid-area:num;text-align:right}.rt-pets .c-act{grid-area:act}
+  .rt-pets .c-pic{grid-area:pic}.rt-pets .c-main{grid-area:main}.rt-pets .c-price{grid-area:price;text-align:right}.rt-pets .c-who{grid-area:who}.rt-pets .c-when{grid-area:when}.rt-pets .c-num{grid-area:num;text-align:right}.rt-pets .c-act{grid-area:act}
   .rt-pets .c-who,.rt-pets .c-when,.rt-pets .c-num{font-size:13px}
   .rt-orders tr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ref total" "who when" "items items" "act act"}
   .rt-orders .c-ref{grid-area:ref}.rt-orders .c-total{grid-area:total;text-align:right}.rt-orders .c-who{grid-area:who}.rt-orders .c-when{grid-area:when;text-align:right}.rt-orders .c-items{grid-area:items;font-size:13px;margin-top:4px}.rt-orders .c-act{grid-area:act}
@@ -613,6 +621,7 @@ button.pic{cursor:pointer}
   .sec-s{flex-basis:100%}
   .sec-grid{gap:0;margin:0 0 6px}
   .s2,.s3,.s4{grid-column:1/-1}
+  .sec .s2>.dx-kpi{height:auto;margin-bottom:8px}
   .sec .dx-card{border:0;border-top:1px solid var(--border);border-radius:0;box-shadow:none;padding:14px 0}
 
   .dx-modal-bg{padding:0;align-items:flex-end}
@@ -1493,14 +1502,19 @@ const plural=(n,one,many)=>`${fmtN(n)} ${Number(n)===1?one:many||one+'s'}`;
 /* ── WINDOWS: all open and close the same way; Escape closes the one on top (never a form, which may hold unsaved work) ── */
 function openWin(id){
   const w=$(id), m=w.querySelector('[tabindex="-1"]');
+  if(!w.classList.contains('open')) w._from=document.activeElement;
   w.classList.add('open');
   if(m){ m.scrollTop=0; m.focus({preventScroll:true}); }
 }
-function closeWin(id){ $(id).classList.remove('open'); }
+function closeWin(id){
+  const w=$(id), from=w._from; if(!w.classList.contains('open')) return;
+  w.classList.remove('open'); w._from=null;
+  if(from&&from.isConnected) from.focus({preventScroll:true}); // back to the button that opened it
+}
 addEventListener('keydown',e=>{
   if(e.key!=='Escape') return;
   const w=[...document.querySelectorAll('.dx-modal-bg.open,.del-bg.open,.sheet-bg.open')].filter(x=>x.id!=='petFormBg').pop();
-  if(w) w.classList.remove('open');
+  if(w) closeWin(w.id);
 });
 
 /* ── MENU ──
@@ -1552,7 +1566,8 @@ function openPage(asked){
   document.title=g.name+' · PuppyPlace Admin';
   const tabs=$('tabs'); tabs.hidden=g.pages.length<2;
   tabs.innerHTML=g.pages.length<2?'':g.pages.map(([p,name])=>`<a class="tab${p===_page?' on':''}" href="#${p}"${p===_page?' aria-current="page"':''}>${name}<span class="cnt" data-need="${p}" hidden></span></a>`).join('');
-  closeWin('moreSheet'); scrollTo(0,0); drawNeeds();
+  document.querySelectorAll('.dx-modal-bg.open,.sheet-bg.open').forEach(w=>{ if(w.id!=='petFormBg') closeWin(w.id); }); // the phone's Back button leaves no window behind
+  scrollTo(0,0); drawNeeds();
   for(const list in _shown) delete _shown[list];
   if(LOAD[_page]) LOAD[_page]();
   if(asked==='stats') openDay();
@@ -1803,7 +1818,7 @@ function heroUpload(fd){ return fetch('/api/hero-upload',{method:'POST',headers:
 async function adminApi(path, body){
   const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('pp_token'),...body})});
   const data=await res.json().catch(()=>({}));
-  if(!res.ok){ const e=new Error(res.status===401?'Your sign-in has run out. Sign out and sign in again.':data.error||'Something went wrong'); e.setup=!!data.setup; throw e; }
+  if(!res.ok){ const e=new Error(res.status===401?'Your sign-in has run out. Sign out and sign in again.':data.error||'Something went wrong'); e.setup=!!data.setup; e.out=res.status===401; throw e; }
   return data;
 }
 // The dashboard's numbers are kept for 5 minutes, and two parts asking at once share one request.
@@ -1869,7 +1884,7 @@ async function loadDashboard(force){
   parts.forEach(p=>p.classList.remove('busy'));
   if(!why){ renderDashboard(o); return; }
   need('pets',null);
-  $('dxNotice').innerHTML=`<div class="dx-notice">${escHtml(why.message)}${why.setup?'':' Try Refresh.'}</div>`;
+  $('dxNotice').innerHTML=`<div class="dx-notice">${escHtml(why.message.replace(/\.?$/,'.'))}${why.setup||why.out?'':' Try Refresh.'}</div>`;
   parts.forEach(p=>p.innerHTML=''); upd.textContent='Could not load the numbers';
 }
 // Which parts are open: all of them on a computer, only the visitors on a phone, until you choose.
@@ -1929,12 +1944,15 @@ function renderDashboard(o){
     if(ev) steps.push(['Added to wishlist',ev.wishlist,ev.prev_wishlist],['Added to cart',ev.cart,ev.prev_cart],['Checkout started',ev.checkout,ev.prev_checkout]);
     if(od) steps.push(['Orders',od.count,od.prev_count]);
     const top=Math.max(1,...steps.map(s=>Number(s[1]||0)));
-    out.push(part('shop','Shop',[od?plural(od.count,'order'):'',od?fmtMoney(od.revenue):'',ev?plural(ev.cart,'cart add'):''].filter(Boolean).join(' · '),
-      dxCard('Revenue by day',od&&od.count?(od.by_status||[]).map(s=>`${fmtN(s.n)} ${escHtml(s.name)}`).join(' · ')+' · cancelled not counted':'',
-        (od&&od.count?chart('revenue',byDay,{name:'Revenue by day',value:r=>r.revenue,label:day,money:true,tip:r=>[day(r),[fmtMoney(r.revenue),''],[fmtN(r.n),Number(r.n)===1?'order':'orders'],[fmtN(r.cart),'added to cart']]}):`<div class="dx-empty">No orders in these ${days} days.</div>`)+
-        (busy&&byDay.length?numbers(['Day','Revenue','Orders','Wishlist','Cart'],[...byDay].reverse().map(r=>[day(r),fmtMoney(r.revenue),fmtN(r.n),fmtN(r.wishlist),fmtN(r.cart)])):''),'s4')+
-      dxCard('From visit to order','One visitor can add more than once',steps.map(([name,n,was])=>`<div class="dx-row"><div class="dx-row-bar" style="width:${Number(n||0)/top*100}%"></div><span>${name}</span><span>${fmtN(n)}${Number(was)?`<small>was ${fmtN(was)}</small>`:''}</span></div>`).join(''),'s2')+
-      dxCard('Best sellers','By revenue','<div id="dxBest"></div>','s2')+
+    // Without orders there is no revenue to draw and nothing sold: those two cards stay away
+    const sold=!!(od&&od.count), days1=[...byDay].reverse(), figures=!busy||!byDay.length?'':sold
+      ?numbers(['Day','Revenue','Orders','Wishlist','Cart'],days1.map(r=>[day(r),fmtMoney(r.revenue),fmtN(r.n),fmtN(r.wishlist),fmtN(r.cart)]))
+      :numbers(['Day','Wishlist','Cart'],days1.map(r=>[day(r),fmtN(r.wishlist),fmtN(r.cart)]));
+    out.push(part('shop','Shop',[od?plural(od.count,'order'):'',sold?fmtMoney(od.revenue):'',ev?plural(ev.cart,'cart add'):''].filter(Boolean).join(' · '),
+      (sold?dxCard('Revenue by day',(od.by_status||[]).map(s=>`${fmtN(s.n)} ${escHtml(s.name)}`).join(' · ')+' · cancelled not counted',
+        chart('revenue',byDay,{name:'Revenue by day',value:r=>r.revenue,label:day,money:true,tip:r=>[day(r),[fmtMoney(r.revenue),''],[fmtN(r.n),Number(r.n)===1?'order':'orders'],[fmtN(r.cart),'added to cart']]})+figures,'s4'):'')+
+      dxCard('From visit to order','One visitor can add more than once',steps.map(([name,n,was])=>`<div class="dx-row"><div class="dx-row-bar" style="width:${Number(n||0)/top*100}%"></div><span>${name}</span><span>${fmtN(n)}${Number(was)?`<small>was ${fmtN(was)}</small>`:''}</span></div>`).join('')+(sold?'':figures),'s2')+
+      (sold?dxCard('Best sellers','By revenue','<div id="dxBest"></div>','s2'):'')+
       dxCard('Most wishlisted','',dxRows(ev&&ev.top_wishlisted,{label:i=>escHtml(i.name||i.id),value:i=>i.n,empty:'Nothing wishlisted yet'}),'s2')+
       dxCard('Most added to cart','',dxRows(ev&&ev.top_carted,{label:i=>escHtml(i.name||i.id),value:i=>i.n,empty:'Nothing added to a cart yet'}),'s2')));
   }
@@ -2607,7 +2625,7 @@ async function editPet(id) {
   document.getElementById('petSpecs').value=data.specs||'';
   document.getElementById('petLocation').value=data.location||'';
   document.getElementById('petWhatsapp').value=data.whatsapp||'+2348156740438';
-  petImgUrls=data.image_urls||( data.image_url?[data.image_url]:[]); renderPetImgList();
+  petImgUrls=[...photosOf(data)]; renderPetImgList();
   document.getElementById('petDewormed').checked=!!data.dewormed;
   document.getElementById('petVaccinated').checked=!!data.vaccinated;
   document.getElementById('petActive').checked=data.active!==false;
