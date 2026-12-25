@@ -38,6 +38,8 @@
     '.pp-tabbar,.pp-msg{display:none}' +
     '@media (max-width:768px){' +
       '.pp-tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:9990;background:#fff;border-top:1px solid #ececec;box-shadow:0 -4px 18px rgba(0,0,0,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom));font-family:Nunito,system-ui,sans-serif}' +
+      // The basket, the menu and the checkout reach the bottom of the screen: their buttons were under the bar
+      'body:has(.drawer.open,.mob-nav.open,.co-bg.open) .pp-tabbar{display:none}' +
       '.pp-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-height:50px;font:700 11px Nunito,system-ui,sans-serif;color:#6b6b6b;text-decoration:none;background:none;border:0;padding:2px 0;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
       '.pp-tab.on{color:#ed6436}' +
       '.pp-tab.sell .pp-ti{width:48px;height:48px;border-radius:50%;background:#ed6436;color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-22px;box-shadow:0 6px 16px rgba(237,100,54,.4);border:3px solid #fff}' +

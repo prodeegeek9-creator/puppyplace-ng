@@ -22,6 +22,12 @@
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const total = () => cartItems.reduce((t, i) => t + i.p * i.qty, 0);
 
+  // Baskets filled before 2027 can hold the price inside the pack's name: "6 cans₦20,198"
+  try {
+    const old = localStorage.getItem('pp_cart');
+    if (/₦[\d,]+"/.test(old)) localStorage.setItem('pp_cart', old.replace(/₦[\d,]+(?=")/g, ''));
+  } catch { /* private window */ }
+
   /* ── SIZES, FLAVOURS AND COLOURS ── */
 
   const packWords = groups => groups.map(g => `${g.label}: ${g.selected}`).join(', ');
@@ -107,6 +113,7 @@
     if (label) $('coBtnLabel').textContent = label;
     if (n === 2) drawReview();
     if (n === 3) drawPayment();
+    $('coStep' + n).parentElement.scrollTop = 0; // the form can be left scrolled down
   }
 
   // The button while something is on its way. An empty label gives it back.
@@ -264,27 +271,37 @@
   }
 
   function finish(o) {
-    drawDone(o);
+    drawDone(o, o.paid ? 'paid' : 'whatsapp');
     showStep(4);
     cartItems = [];
     showBasket();
-    saveOrder(o).then(saved => { if (!saved && o.paid && $('coOrderRef')?.textContent === o.reference) $('coUnsaved').hidden = false; });
+    saveOrder(o).then(saved => { if (!saved && o.paid && $('coOrderRef')?.textContent === o.reference) drawDone(o, 'late'); });
   }
 
-  function drawDone(o) {
-    const row = (n, html) => `<div class="co-ss-item"><div class="co-ss-dot">${n}</div><div>${html}</div></div>`;
-    const wa = label => `<a href="${esc(whatsappLink(o))}" target="_blank" rel="noopener" style="display:block;background:#1f9d50;color:#fff;border-radius:50px;padding:14px;font-size:15px;font-weight:800;text-align:center;text-decoration:none;margin:0 0 14px">${label}</a>`;
+  // icon, title, words, WhatsApp button, what happens next
+  const DONE = {
+    paid: ['🎉', 'Order Confirmed!', o => `Thank you for shopping with PuppyPlace.ng. We will contact you on ${esc(o.customer.phone)} about delivery.`, '', [
+      '<strong>Order received.</strong> Keep the reference above in case you need to ask about it.',
+      "<strong>Order processing</strong> begins immediately. We'll pack and dispatch your items.",
+      "<strong>Delivery update:</strong> you'll get a follow-up message with the expected delivery date."]],
+    // Paid, but the order could not be saved
+    late: ['⏳', 'Payment received', () => 'Your payment went through, but your order has not reached us yet because of the connection. Please send it to us on WhatsApp so we can start.', 'Send my order on WhatsApp', [
+      '<strong>Press send</strong> in WhatsApp. Your order is written there for you.',
+      '<strong>We reply</strong> to confirm your items and delivery. You do not need to pay again.']],
+    whatsapp: ['💬', 'Now press send in WhatsApp', () => 'Your order is written in WhatsApp for you. We reply there to confirm delivery and payment.', 'Open WhatsApp again', [
+      '<strong>Press send</strong> in WhatsApp.',
+      '<strong>We reply</strong> to confirm your items, delivery and how to pay.',
+      "<strong>We pack and send</strong> your order once it's paid."]],
+  };
+  function drawDone(o, how) {
+    const [icon, title, words, button, next] = DONE[how];
     $('coStep4').innerHTML = `<div class="co-success">
-      <div class="co-success-ico">${o.paid ? '🎉' : '💬'}</div>
-      <h3>${o.paid ? 'Order Confirmed!' : 'Now press send in WhatsApp'}</h3>
-      <p>${o.paid ? `Thank you for shopping with PuppyPlace.ng. We will contact you on ${esc(o.customer.phone)} about delivery.` : 'Your order is written in WhatsApp for you. We reply there to confirm delivery and payment.'}</p>
-      ${o.paid
-        ? `<div id="coUnsaved" hidden><p style="background:#fff4e5;border-radius:8px;padding:12px;color:#7a4a00;font-weight:700">Your payment went through, but your order has not reached us yet because of the connection. Please send it to us on WhatsApp so we can start.</p>${wa('Send my order on WhatsApp')}</div>`
-        : wa('Open WhatsApp again')}
-      <div class="co-success-ref"><span>Order Reference</span><strong id="coOrderRef">${esc(o.reference)}</strong></div>
-      <div class="co-success-steps"><h4>What happens next</h4>${o.paid
-        ? row(1, '<strong>Order received.</strong> Keep the reference above in case you need to ask about it.') + row(2, "<strong>Order processing</strong> begins immediately. We'll pack and dispatch your items.") + row(3, "<strong>Delivery update:</strong> you'll get a follow-up message with the expected delivery date.")
-        : row(1, '<strong>Press send</strong> in WhatsApp.') + row(2, '<strong>We reply</strong> to confirm your items, delivery and how to pay.') + row(3, "<strong>We pack and send</strong> your order once it's paid.")}</div>
+      <div class="co-success-ico">${icon}</div>
+      <h3>${title}</h3>
+      <p>${words(o)}</p>
+      ${button ? `<a href="${esc(whatsappLink(o))}" target="_blank" rel="noopener" style="display:block;background:#1f9d50;color:#fff;border-radius:50px;padding:14px;font-size:15px;font-weight:800;text-align:center;text-decoration:none;margin:0 0 14px">${button}</a>` : ''}
+      <div class="co-success-ref" style="flex-wrap:wrap;gap:2px 12px"><span>Reference</span><strong id="coOrderRef" style="white-space:nowrap">${esc(o.reference)}</strong></div>
+      <div class="co-success-steps"><h4>What happens next</h4>${next.map((s, n) => `<div class="co-ss-item"><div class="co-ss-dot">${n + 1}</div><div>${s}</div></div>`).join('')}</div>
       <button type="button" onclick="closeCheckout()" style="width:100%;border:none;border-radius:50px;background:#ed6436;color:#fff;font-family:inherit;font-size:15px;font-weight:800;padding:14px;cursor:pointer">Continue Shopping 🐾</button>
     </div>`;
   }
@@ -322,11 +339,13 @@
     return false;
   }
 
-  setTimeout(() => unsent().forEach(async o => {
+  // What still waits: on the next visit, and when the connection comes back
+  const sendWaiting = () => unsent().forEach(async o => {
     const age = Date.now() - Number(String(o.reference).split('-')[1]);
-    if (age < 60000) return; // still being sent
     if (!(age < 14 * 864e5) || (await sendOrder(o)) !== null) forget(o);
-  }), 3000);
+  });
+  setTimeout(sendWaiting, 3000);
+  window.addEventListener('online', sendWaiting);
 
   // The store's own automation, if it has one listening for paid orders
   function tellN8n(o, answer) {

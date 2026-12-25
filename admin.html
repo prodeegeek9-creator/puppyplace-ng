@@ -514,10 +514,10 @@ button.pic{cursor:pointer}
 .dx-items:not(.sum) td:first-child{white-space:nowrap}
 .dx-items.sum td:not(:first-child),.dx-items.sum th:not(:first-child){text-align:right;white-space:nowrap}
 .dx-link{cursor:pointer;color:var(--orange-d);font-weight:800}
-.dx-status{border:1.5px solid var(--border);border-radius:50px;padding:8px 10px;font-family:inherit;font-size:13px;font-weight:800;background:var(--white);color:var(--black);text-transform:capitalize}
+.dx-status{border:1.5px solid var(--border);border-radius:50px;padding:8px 10px;font-family:inherit;font-size:13px;font-weight:800;background:var(--white);color:var(--black)}
 .dx-status.processing{border-color:var(--orange);color:var(--orange-d)}
 .dx-status.unpaid{border-color:#c98a00;color:#7a4a00;background:#fff8e8}
-.dx-mark{display:block;color:#a14a00;font-weight:800;white-space:nowrap}
+#ordersBody .dx-mark{display:block;color:#a14a00;font-weight:800;white-space:nowrap}
 .dx-paid{border-radius:10px;padding:11px 14px;margin:0 0 12px;font-size:14px;font-weight:700;line-height:1.45;background:#e8f8ef;color:#14663a}
 .dx-paid.look{background:#fff4e5;color:#7a4a00}
 .day-nav{display:flex;align-items:center;gap:8px;margin-bottom:14px}
@@ -1597,7 +1597,7 @@ function lookForWork(){
 }
 function drawNeeds(){
   document.querySelectorAll('[data-need]').forEach(b=>{
-    const n=b.dataset.need.split(' ').reduce((t,p)=>t+(NEED[p]||0),0);
+    const n=b.dataset.need.split(' ').reduce((t,p)=>t+(NEED[p]||0)+(p==='orders'&&NEED.unpaid||0),0);
     b.hidden=!n; b.textContent=n>99?'99+':n; b.title=n+' waiting for you';
   });
   if(_page==='dashboard') renderAttention();
@@ -1610,13 +1610,14 @@ function renderAttention(){
     ['messages','🚩',n=>plural(n,'conversation')+' to check','Reported, or talking about payment',"_msgTab='check'"],
     ['community','🐶',n=>plural(n,'community post or comment','community posts and comments')+' to look at','Waiting for you, or reported',"_cyTab='needs'"],
     ['comments','🗨️',n=>plural(n,'blog comment')+' to look at','Hidden until you publish',"_cmTab='held'"],
+    ['unpaid','💬',n=>plural(n,'order')+' not paid yet','Agree the payment on WhatsApp, or mark it cancelled',"_orderTab='unpaid'"],
     ['orders','🧾',n=>plural(n,'order')+' to send out',late?plural(late,'has','have')+' waited over 2 days':'Marked processing',"_orderTab='processing'"],
     ['guides','📘',n=>plural(n,'breed guide')+' to read','Hidden from buyers until you approve',''],
   ].filter(r=>NEED[r[0]]>0);
   const names={pets:'pets',edits:'edit requests',messages:'messages',community:'the community',comments:'blog comments',orders:'orders',guides:'breed guides'};
   const lost=_failed.size?`<div class="dx-ok" style="color:#8a5a00">⚠ Could not look at ${[..._failed].map(p=>names[p]).join(', ')}. Try Refresh.</div>`:'';
   $('dxAttention').innerHTML=`<div class="dx-attn${rows.length||lost?'':' ok'}">${rows.length
-    ?`<div class="dx-attn-h">Needs your attention</div><div class="dx-attn-l">${rows.map(([page,ico,t,s,first])=>`<a class="dx-attn-i" href="#${page}"${first?` onclick="${first}"`:''}><i aria-hidden="true">${ico}</i><span>${t(NEED[page])}${s?`<small>${escHtml(s)}</small>`:''}</span><em class="dx-attn-go" aria-hidden="true">Open →</em></a>`).join('')}</div>${lost}`
+    ?`<div class="dx-attn-h">Needs your attention</div><div class="dx-attn-l">${rows.map(([page,ico,t,s,first])=>`<a class="dx-attn-i" href="#${page==='unpaid'?'orders':page}"${first?` onclick="${first}"`:''}><i aria-hidden="true">${ico}</i><span>${t(NEED[page])}${s?`<small>${escHtml(s)}</small>`:''}</span><em class="dx-attn-go" aria-hidden="true">Open →</em></a>`).join('')}</div>${lost}`
     :_unchecked.size?'<div class="dx-ok" style="color:var(--gray)">Looking for what needs you…</div>':lost||'<div class="dx-ok">✅ Nothing is waiting for you.</div>'}</div>`;
 }
 
@@ -1999,6 +2000,11 @@ const ORDER_STATUS=['unpaid','processing','shipped','delivered','cancelled'];
 const orderStatus=o=>ORDER_STATUS.includes(o.status)?o.status:'processing';
 const statusName=s=>s==='unpaid'?'Not paid yet':s[0].toUpperCase()+s.slice(1);
 const isSale=o=>!['unpaid','cancelled'].includes(orderStatus(o));
+// Two things to do: agree the payment of the ones not paid yet, and send out the paid ones
+function needOrders(){
+  const n=s=>_orders.filter(o=>orderStatus(o)===s).length;
+  need('unpaid',n('unpaid')); need('orders',n('processing'));
+}
 // What was bought: a list, or that list written out as text
 function itemsOf(o){
   let a=o.items;
@@ -2026,7 +2032,7 @@ function orderPriceNote(o){
 const itemText=i=>i.n+(i.v?` (${i.v})`:'');
 async function getOrders(){
   _orders=(await adminApi('/api/admin/orders',{action:'list'})).orders||[];
-  need('orders',_orders.filter(o=>orderStatus(o)==='processing').length); drawBest();
+  needOrders(); drawBest();
 }
 async function loadOrders(){
   loadingRows('ordersBody',6);
@@ -2066,7 +2072,7 @@ async function setOrderStatus(id,status){
   try{ await adminApi('/api/admin/orders',{action:'status',id,status}); }
   catch(err){ showToast('❌ '+err.message,'error'); renderOrders(); return; }
   const o=_orders.find(x=>String(x.id)===String(id)); if(o) o.status=status;
-  _ovAt=0; need('orders',_orders.filter(x=>orderStatus(x)==='processing').length);
+  _ovAt=0; needOrders();
   showToast('Order marked '+statusName(status).toLowerCase(),'success'); renderOrders();
   if($('orderModalBg').classList.contains('open')) openOrder(id);
 }

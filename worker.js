@@ -580,8 +580,7 @@ function orderLineInShop(line, products) {
     : Array.isArray(p.variants) && p.variants.length ? [{ type: 'Size', values: p.variants }] : [];
   const picked = Array.isArray(line.packs) ? line.packs : [];
   if (picked.length !== groups.length) return { choose: true };
-  // Baskets filled before Dec 2026 have the price inside the name: "3 cans₦10,249"
-  const plain = (v) => String(v ?? '').replace(/₦[\d,]+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const plain = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
   let price = Number(p.price) || 0;
   const pack = [];
   for (const [n, g] of groups.entries()) {
@@ -6412,7 +6411,7 @@ a.nav-ico{text-decoration:none}
 /* CHECKOUT MODAL */
 .co-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:600;display:none;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)}
 .co-bg.open{display:flex}
-.co-modal{background:#fff;border-radius:var(--r);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;animation:popUp .25s ease;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.1)}
+.co-modal{background:#fff;border-radius:var(--r);width:100%;max-width:560px;max-height:min(92vh,100%);overflow-y:auto;animation:popUp .25s ease;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.1)}
 .co-hd{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border);flex-shrink:0}
 .co-hd-title{font-size:18px;font-weight:900}
 .co-close{background:var(--light);border:none;border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:16px}
@@ -6432,7 +6431,7 @@ a.nav-ico{text-decoration:none}
 .co-summary{background:var(--light);border-radius:var(--r);padding:16px;margin-bottom:24px}
 .co-sum-title{font-size:12px;font-weight:800;text-transform:uppercase;color:var(--gray);margin-bottom:12px}
 .co-sum-items{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
-.co-sum-item{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+.co-sum-item{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
 .co-sum-item-left{display:flex;align-items:center;gap:10px}
 .co-sum-emoji{font-size:20px}
 .co-sum-name{font-weight:700}
