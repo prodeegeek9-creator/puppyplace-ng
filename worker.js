@@ -62,7 +62,8 @@ export default {
       const config = {
         SUPABASE_URL:        env.SUPABASE_URL        || '',
         SUPABASE_ANON:       env.SUPABASE_ANON       || '',
-        PAYSTACK_PUBLIC_KEY: env.PAYSTACK_PUBLIC_KEY || '',
+        // Everybody can read this file: a secret key (sk_…) pasted here by mistake stays out of it
+        PAYSTACK_PUBLIC_KEY: /^pk_/.test(env.PAYSTACK_PUBLIC_KEY) ? env.PAYSTACK_PUBLIC_KEY : '',
         N8N_WEBHOOK_URL:     env.N8N_WEBHOOK_URL     || '',
       };
       return new Response(`window.PPCONFIG = ${JSON.stringify(config)};`, {
@@ -279,6 +280,8 @@ function cleanEnv(env) {
     SUPABASE_URL:         (trim(env.SUPABASE_URL) || '').replace(/\/+$/, ''),
     SUPABASE_ANON:        trim(env.SUPABASE_ANON),
     SUPABASE_SERVICE_KEY: trim(env.SUPABASE_SERVICE_KEY),
+    PAYSTACK_PUBLIC_KEY:  trim(env.PAYSTACK_PUBLIC_KEY),
+    PAYSTACK_SECRET_KEY:  trim(env.PAYSTACK_SECRET_KEY),
   });
 }
 
@@ -606,10 +609,9 @@ async function handleOrderPrices(request, env) {
 // What Paystack says about a payment: { paid, id, total }, or null when there is
 // no answer (no key set, no connection, a reference it does not know).
 async function paystackPayment(env, reference) {
-  const key = String(env.PAYSTACK_SECRET_KEY || '').trim();
-  if (!key) return null;
+  if (!env.PAYSTACK_SECRET_KEY) return null;
   try {
-    const r = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+    const r = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, { headers: { Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` }, signal: AbortSignal.timeout(10000) });
     const d = r.ok ? (await r.json()).data : null;
     if (!d) { console.error('paystack check:', r.status); return null; }
     return { paid: d.status === 'success' && d.currency === 'NGN', id: `${d.domain === 'test' ? 'test-' : ''}${d.id}`, total: Math.round(Number(d.amount) / 100) };
