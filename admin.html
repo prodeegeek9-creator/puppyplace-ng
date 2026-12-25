@@ -516,6 +516,10 @@ button.pic{cursor:pointer}
 .dx-link{cursor:pointer;color:var(--orange-d);font-weight:800}
 .dx-status{border:1.5px solid var(--border);border-radius:50px;padding:8px 10px;font-family:inherit;font-size:13px;font-weight:800;background:var(--white);color:var(--black);text-transform:capitalize}
 .dx-status.processing{border-color:var(--orange);color:var(--orange-d)}
+.dx-status.unpaid{border-color:#c98a00;color:#7a4a00;background:#fff8e8}
+.dx-mark{display:block;color:#a14a00;font-weight:800;white-space:nowrap}
+.dx-paid{border-radius:10px;padding:11px 14px;margin:0 0 12px;font-size:14px;font-weight:700;line-height:1.45;background:#e8f8ef;color:#14663a}
+.dx-paid.look{background:#fff4e5;color:#7a4a00}
 .day-nav{display:flex;align-items:center;gap:8px;margin-bottom:14px}
 .day-nav .filter-sel{flex:1;min-width:0;text-align:center}
 .day-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
@@ -1968,7 +1972,7 @@ function renderDashboard(o){
 function drawBest(){
   const box=$('dxBest'), od=_ov&&_ov.orders; if(!box||!od) return;
   const from=Date.parse(String(_ov.start).slice(0,10)+'T00:00:00+01:00'), by=new Map();
-  _orders.filter(o=>orderStatus(o)!=='cancelled'&&Date.parse(o.created_at)>=from).forEach(o=>itemsOf(o).forEach(i=>{
+  _orders.filter(o=>isSale(o)&&Date.parse(o.created_at)>=from).forEach(o=>itemsOf(o).forEach(i=>{
     const key=i.id||i.n, qty=Number(i.qty)||1, x=by.get(key)||{name:i.n,qty:0,revenue:0};
     x.qty+=qty; x.revenue+=qty*(Number(i.p)||0); by.set(key,x);
   }));
@@ -1991,14 +1995,35 @@ function downloadCsv(name,rows){
 
 /* ── ORDERS ── */
 let _orders=[], _orderTab='';
-const ORDER_STATUS=['processing','shipped','delivered','cancelled'];
+const ORDER_STATUS=['unpaid','processing','shipped','delivered','cancelled'];
 const orderStatus=o=>ORDER_STATUS.includes(o.status)?o.status:'processing';
+const statusName=s=>s==='unpaid'?'Not paid yet':s[0].toUpperCase()+s.slice(1);
+const isSale=o=>!['unpaid','cancelled'].includes(orderStatus(o));
 // What was bought: a list, or that list written out as text
 function itemsOf(o){
   let a=o.items;
   if(typeof a==='string'){ try{ a=JSON.parse(a); }catch(e){ a=[{n:a}]; } }
   return Array.isArray(a)?a.filter(i=>i&&i.n):[];
 }
+// How the money stands, from what the server saved with the order (worker.js → SHOP ORDERS):
+// [needs a look, sentence, short mark for the list]
+function orderPay(o){
+  const s=orderStatus(o), t=String(o.transaction_id||'');
+  if(t==='whatsapp') return s==='unpaid'?[true,'Not paid yet. They were asked to send this order on WhatsApp. Agree the payment and delivery there, then mark it Processing.']:[false,'Ordered on WhatsApp, so the payment is not in Paystack.'];
+  if(t.startsWith('test-')) return [true,'Test payment: no real money came in.','Test payment'];
+  if(t) return [false,`Paid. Paystack confirmed payment ${t}.`];
+  if(s==='unpaid') return [true,'Not paid. Paystack says this payment did not go through.'];
+  if(s==='processing') return [true,`Check the payment first: find ${o.reference||'this order'} in your Paystack before you send anything.`,'Check payment'];
+  return [false,''];
+}
+// The difference between what was charged and what the items cost in the shop at that moment
+function orderPriceNote(o){
+  const its=itemsOf(o);
+  if(its.some(i=>i.unlisted)) return 'Something in this order was not in the shop, or not in that size or colour. Check its price before you send it.';
+  const cost=its.reduce((n,i)=>n+Number(i.p||0)*(Number(i.qty)||1),0);
+  return !cost||cost===Number(o.total||0)?'':`${orderStatus(o)==='unpaid'?'The order says':'They paid'} ${fmtMoney(o.total)}, but these items cost ${fmtMoney(cost)} in the shop.`;
+}
+const itemText=i=>i.n+(i.v?` (${i.v})`:'');
 async function getOrders(){
   _orders=(await adminApi('/api/admin/orders',{action:'list'})).orders||[];
   need('orders',_orders.filter(o=>orderStatus(o)==='processing').length); drawBest();
@@ -2014,25 +2039,26 @@ function filteredOrders(){
   const today=new Date(); today.setHours(0,0,0,0);
   const since=range===1?today.getTime():range?Date.now()-range*864e5:0;
   return _orders.filter(o=>(!_orderTab||orderStatus(o)===_orderTab)&&(!since||Date.parse(o.created_at)>=since)&&
-    (!q||[o.reference,o.customer_name,o.email,o.phone,o.address,...itemsOf(o).map(i=>i.n)].join(' ').toLowerCase().includes(q)))
+    (!q||[o.reference,o.customer_name,o.email,o.phone,o.address,...itemsOf(o).map(itemText)].join(' ').toLowerCase().includes(q)))
     .sort((a,b)=>sort==='big'?Number(b.total||0)-Number(a.total||0):sort==='old'?String(a.created_at).localeCompare(String(b.created_at)):String(b.created_at).localeCompare(String(a.created_at)));
 }
-const statusPick=o=>`<select class="dx-status ${orderStatus(o)}" aria-label="Status of this order" onchange="setOrderStatus('${sid(o.id)}',this.value)">${ORDER_STATUS.map(s=>`<option value="${s}"${orderStatus(o)===s?' selected':''}>${s[0].toUpperCase()+s.slice(1)}</option>`).join('')}</select>`;
+const statusPick=o=>`<select class="dx-status ${orderStatus(o)}" aria-label="Status of this order" onchange="setOrderStatus('${sid(o.id)}',this.value)">${ORDER_STATUS.map(s=>`<option value="${s}"${orderStatus(o)===s?' selected':''}>${statusName(s)}</option>`).join('')}</select>`;
 function renderOrders(){
   const n=s=>_orders.filter(o=>orderStatus(o)===s).length;
-  drawPills('orderPills','_orderTab',_orderTab,'renderOrders',[['','All',_orders.length],...ORDER_STATUS.map(s=>[s,s[0].toUpperCase()+s.slice(1),n(s)])]);
-  const list=filteredOrders(), paid=list.filter(o=>orderStatus(o)!=='cancelled').reduce((t,o)=>t+Number(o.total||0),0);
-  $('ordersSummary').innerHTML=_orders.length?`<b>${plural(list.length,'order')}</b> · <b>${fmtMoney(paid)}</b><span class="hide-m"> · cancelled not counted</span>`:'Every order paid for in the shop';
+  drawPills('orderPills','_orderTab',_orderTab,'renderOrders',[['','All',_orders.length],...ORDER_STATUS.map(s=>[s,statusName(s),n(s)])]);
+  const list=filteredOrders(), paid=list.filter(isSale).reduce((t,o)=>t+Number(o.total||0),0);
+  $('ordersSummary').innerHTML=_orders.length?`<b>${plural(list.length,'order')}</b> · <b>${fmtMoney(paid)}</b><span class="hide-m"> · not paid and cancelled not counted</span>`:'Orders from the shop, paid by card or sent on WhatsApp';
   $('orderCount').textContent=list.length===_orders.length?'':`Showing ${fmtN(list.length)} of ${fmtN(_orders.length)}`;
   filtersSet('orderSearch',['orderRange','orderSort']);
   drawRows('ordersBody',6,'orders',list,'renderOrders','orderMore',['🧾',_orders.length?'No orders match':'No orders yet'],o=>{
-    const its=itemsOf(o), first=its.slice(0,2).map(i=>`${escHtml(i.n)}${Number(i.qty)>1?' ×'+Number(i.qty):''}`).join(', ');
+    const its=itemsOf(o), first=its.slice(0,2).map(i=>`${escHtml(itemText(i))}${Number(i.qty)>1?' ×'+Number(i.qty):''}`).join(', ');
+    const mark=orderPay(o)[2]||(orderPriceNote(o)?'Check price':'');
     return `<tr>
       <td class="c-ref"><button class="rt-name" onclick="openOrder('${sid(o.id)}')">${escHtml(o.reference||String(o.id).slice(0,8))}</button></td>
       <td class="c-when">${escHtml(ago(o.created_at))}<small class="hide-m">${escHtml(fmtStamp(o.created_at))}</small></td>
       <td class="c-who"><b>${escHtml(o.customer_name||'No name')}</b><small>${escHtml(o.phone||o.email||'')}</small></td>
       <td class="c-items">${first||'—'}${its.length>2?`<small>and ${its.length-2} more</small>`:''}</td>
-      <td class="c-total"><span class="rt-price">${fmtMoney(o.total)}</span></td>
+      <td class="c-total"><span class="rt-price">${fmtMoney(o.total)}</span>${mark?`<small class="dx-mark">${mark}</small>`:''}</td>
       <td class="c-act"><div class="action-btns">${statusPick(o)}<button class="act-btn say" onclick="openOrder('${sid(o.id)}')">Open</button></div></td></tr>`;
   });
 }
@@ -2041,29 +2067,31 @@ async function setOrderStatus(id,status){
   catch(err){ showToast('❌ '+err.message,'error'); renderOrders(); return; }
   const o=_orders.find(x=>String(x.id)===String(id)); if(o) o.status=status;
   _ovAt=0; need('orders',_orders.filter(x=>orderStatus(x)==='processing').length);
-  showToast('Order marked '+status,'success'); renderOrders();
+  showToast('Order marked '+statusName(status).toLowerCase(),'success'); renderOrders();
   if($('orderModalBg').classList.contains('open')) openOrder(id);
 }
 function openOrder(id){
   const o=_orders.find(x=>String(x.id)===String(id)); if(!o) return;
   const fact=(k,v,all)=>`<div${all?' class="all"':''}><div class="dx-fact-k">${k}</div><div class="dx-fact-v">${escHtml(v||'—')}</div></div>`;
-  const rows=itemsOf(o).map(i=>{ const qty=Number(i.qty)||1; return `<tr><td>${escHtml(i.e||'')} ${escHtml(i.n)}${qty>1&&i.p!=null?` <small style="color:var(--gray)">${fmtMoney(i.p)} each</small>`:''}</td><td>${qty}</td><td>${i.p==null?'':fmtMoney(Number(i.p)*qty)}</td></tr>`; }).join('');
+  const rows=itemsOf(o).map(i=>{ const qty=Number(i.qty)||1; return `<tr><td>${escHtml(i.e||'')} ${escHtml(i.n)}${i.v?`<div style="font-size:13px;color:var(--gray)">${escHtml(i.v)}</div>`:''}${qty>1&&i.p!=null?` <small style="color:var(--gray)">${fmtMoney(i.p)} each</small>`:''}</td><td>${qty}</td><td>${i.p==null?'':fmtMoney(Number(i.p)*qty)}</td></tr>`; }).join('');
+  const [look,pay]=orderPay(o), price=orderPriceNote(o);
   $('orderModal').innerHTML=`
     <div class="dx-modal-h"><div><div class="dx-modal-t">Order ${escHtml(o.reference||'')}</div><div class="dx-sub">${escHtml(fmtWhen(o.created_at))} · ${escHtml(ago(o.created_at))}</div></div><button class="dx-x" onclick="closeWin('orderModalBg')" aria-label="Close">✕</button></div>
     <div class="dx-acts" style="margin:0 0 16px">
       ${o.phone?`<a class="add-btn" href="${escA(waLink(o.phone))}" target="_blank" rel="noopener">💬 WhatsApp</a><a class="dx-btn" href="tel:${escA(o.phone)}">📞 Call</a>`:''}
       ${o.email?`<a class="dx-btn" href="mailto:${escA(o.email)}">✉️ Email</a>`:''}
     </div>
+    ${pay?`<div class="dx-paid${look?' look':''}">${look?'⚠️':'✅'} ${escHtml(pay)}</div>`:''}${price?`<div class="dx-paid look">⚠️ ${escHtml(price)}</div>`:''}
     <div class="dx-facts">${fact('Customer',o.customer_name)}${fact('Phone',o.phone)}${fact('Email',o.email)}${fact('Account',o.user_id?'Signed-in customer':'Guest checkout')}${fact('Delivery address',o.address,true)}${o.notes?fact('Customer notes',o.notes,true):''}</div>
     <table class="dx-items sum"><thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody>${rows||'<tr><td colspan="3">No items recorded</td></tr>'}</tbody>
       <tfoot><tr><td colspan="2" style="font-weight:900">Total</td><td style="font-weight:900">${fmtMoney(o.total)}</td></tr></tfoot></table>
     <div class="dx-fact-k">Status</div>
-    <div class="dx-acts">${ORDER_STATUS.map(s=>`<button class="dx-btn${orderStatus(o)===s?' on':''}" onclick="setOrderStatus('${sid(o.id)}','${s}')">${s[0].toUpperCase()+s.slice(1)}</button>`).join('')}</div>`;
+    <div class="dx-acts">${ORDER_STATUS.map(s=>`<button class="dx-btn${orderStatus(o)===s?' on':''}" onclick="setOrderStatus('${sid(o.id)}','${s}')">${statusName(s)}</button>`).join('')}</div>`;
   if(!$('orderModalBg').classList.contains('open')) openWin('orderModalBg');
 }
 function exportOrders(){
-  const rows=[['Reference','Date','Status','Customer','Email','Phone','Address','Items','Total']];
-  filteredOrders().forEach(o=>rows.push([o.reference,o.created_at,o.status,o.customer_name,o.email,o.phone,o.address,itemsOf(o).map(i=>`${i.n} x${i.qty||1}`).join('; '),o.total]));
+  const rows=[['Reference','Date','Status','Customer','Email','Phone','Address','Customer notes','Items','Total','Payment']];
+  filteredOrders().forEach(o=>rows.push([o.reference,o.created_at,statusName(orderStatus(o)),o.customer_name,o.email,o.phone,o.address,o.notes||'',itemsOf(o).map(i=>`${itemText(i)} x${i.qty||1}`).join('; '),o.total,orderPay(o)[1]]));
   downloadCsv('orders-'+new Date().toISOString().slice(0,10)+'.csv',rows);
 }
 
@@ -2495,7 +2523,7 @@ function renderCommunity(){
     const badge=x.reports>0?`<span class="badge badge-sale">🚩 Reported · ${Number(x.reports)}</span>`:x.status==='held'?'<span class="badge badge-popular">⏳ Waiting</span>':x.status==='hidden'?'<span class="badge badge-off">🙈 Taken down</span>':'<span class="badge badge-new">✅ Showing</span>';
     return `<div class="dx-card" style="margin-bottom:12px">
       <div class="dx-card-h"><div>
-        <div class="dx-card-t">${x.is_team?'🐾 PuppyPlace team':escHtml(x.full_name||x.author_name)}${x.is_team?'':cyPhone(x.phone)}${x.banned?' <span class="badge badge-sale">Banned</span>':''}</div>
+        <div class="dx-card-t">${x.is_team?'<img src="/images/logo-round.png" alt="" width="20" height="20" style="vertical-align:-5px;border-radius:50%"/> PuppyPlace team':escHtml(x.full_name||x.author_name)}${x.is_team?'':cyPhone(x.phone)}${x.banned?' <span class="badge badge-sale">Banned</span>':''}</div>
         <div class="dx-card-s">${escHtml(fmtStamp(x.created_at))} · ${escHtml(ago(x.created_at))} · ${x.kind==='post'?`${escHtml(topic(x.topic))} · ❤️ ${Number(x.likes)} · 💬 ${Number(x.comments)}`:`${x.parent_id?'reply':'comment'} on “${escHtml(cut(x.post?.body||'',60))}”`}</div>
       </div><div>${badge}</div></div>
       <div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;margin:4px 0 8px">${escHtml(x.body)}</div>

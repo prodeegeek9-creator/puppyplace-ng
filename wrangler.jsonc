@@ -2,6 +2,9 @@
   "name": "puppyplace-ng",
   "compatibility_date": "2026-05-01",
   "main": "worker.js",
+  // Keep the settings added in Cloudflare (PAYSTACK_PUBLIC_KEY…). Without this,
+  // every deploy deletes the ones that were not saved as a "Secret".
+  "keep_vars": true,
   // Builds blog-posts.gen.js from the post files in content/blog/ before every
   // deploy, so committing a post file (by hand or from n8n) is all it takes
   "build": { "command": "node scripts/build-blog.mjs" },

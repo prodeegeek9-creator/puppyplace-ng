@@ -171,7 +171,7 @@ begin
     with o as (
       select created_at, coalesce(status, 'processing') as status, coalesce(total, 0)::numeric as total, to_jsonb(items) as items,
              (created_at at time zone tz)::date as day
-      from orders where created_at >= t_prev
+      from orders where created_at >= t_prev and coalesce(status, '') <> 'unpaid' -- a sale once it is paid
     ),
     cur as (select * from o where created_at >= t_start),
     prev as (select * from o where created_at < t_start),

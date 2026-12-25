@@ -798,6 +798,10 @@ function sendRegOTP(){
 }
 
 /* ── DASHBOARD ── */
+// What was bought, which the orders table keeps written out as text
+function orderItems(v){
+  try { const list = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(list) ? list : []; } catch { return []; }
+}
 async function loadDashboard(user){
   document.getElementById('authScreen').style.display = 'none';
   document.getElementById('dashboard').style.display = 'block';
@@ -823,7 +827,7 @@ async function loadDashboard(user){
     date:    o.created_at,
     status:  o.status,
     address: o.address,
-    items:   o.items || [],
+    items:   orderItems(o.items),
     total:   o.total,
   }));
 
@@ -857,7 +861,8 @@ function renderOrders(user){
   }
 
   const statusClass = {delivered:'status-delivered',processing:'status-processing',shipped:'status-shipped',cancelled:'status-cancelled'};
-  body.innerHTML = orders.slice().reverse().map((o,i) => `
+  // Newest first, as they were read
+  body.innerHTML = orders.map(o => `
     <div class="order-card">
       <div class="order-head" onclick="toggleOrder(this)">
         <div>
@@ -865,7 +870,7 @@ function renderOrders(user){
           <div class="order-date">${new Date(o.date).toLocaleDateString('en-NG',{day:'numeric',month:'long',year:'numeric'})}</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px">
-          <span class="order-status ${statusClass[o.status]||'status-processing'}">● ${escHtml(o.status)}</span>
+          <span class="order-status ${statusClass[o.status]||'status-processing'}">● ${o.status==='unpaid'?'Not paid yet':escHtml(o.status)}</span>
           <span style="font-size:16px;color:var(--gray)">▾</span>
         </div>
       </div>
@@ -874,12 +879,12 @@ function renderOrders(user){
           ${o.items.map(item=>`
             <div class="oi">
               <span class="oi-emoji">${escHtml(item.e||'📦')}</span>
-              <span class="oi-name">${escHtml(item.n)}</span>
+              <span class="oi-name">${escHtml(item.n)}${item.v?`<small style="display:block;color:var(--gray)">${escHtml(item.v)}</small>`:''}</span>
               <span class="oi-qty">×${item.qty}</span>
               <span class="oi-price">${fmt(item.p * item.qty)}</span>
             </div>`).join('')}
         </div>
-        <div style="font-size:13px;color:var(--gray);margin-bottom:12px">📍 Delivered to: ${escHtml(o.address||'—')}</div>
+        <div style="font-size:13px;color:var(--gray);margin-bottom:12px">📍 Delivery address: ${escHtml(o.address||'—')}</div>
         <div class="order-footer">
           <div class="order-total">Total: ${fmt(o.total)}</div>
           <button class="reorder-btn" onclick="event.stopPropagation()">🔄 Reorder</button>

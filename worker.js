@@ -175,6 +175,10 @@ export default {
       return handleTrackEvent(request, url, env, ctx);
     }
 
+    // The shop's checkout (pp-order.js): what a basket costs today, and saving the order
+    if (url.pathname === '/api/orders/prices' && request.method === 'POST') return handleOrderPrices(request, env);
+    if (url.pathname === '/api/orders' && request.method === 'POST') return handleOrderSave(request, url, env, ctx);
+
     // The admin dashboard's numbers, and the order list with its status changes
     if (url.pathname === '/api/admin/overview' && request.method === 'POST') {
       return handleAdminOverview(request, env);
@@ -539,7 +543,171 @@ async function handleTrackingCheck(request, env) {
   return jsonResp({ ok: true, check: out }, 200);
 }
 
-const ORDER_STATUSES = ['processing', 'shipped', 'delivered', 'cancelled'];
+/* ── SHOP ORDERS ───────────────────────────────────────────────────────────
+ * The checkout is pp-order.js, on the home, shop and product pages. It never
+ * writes to the orders table itself: it sends the order here, and the prices
+ * saved with it are the shop's own (shop_products), not the browser's.
+ *
+ * unpaid:     sent on WhatsApp, because card payment is not set up. The store
+ *             agrees the payment there and then marks it processing. Its
+ *             transaction_id is the word "whatsapp".
+ * processing: paid with Paystack. Only a payment that Paystack itself confirmed
+ *             gets a transaction_id, which needs PAYSTACK_SECRET_KEY. Without
+ *             it the browser's word is all there is, and the admin asks the
+ *             store to look for the payment in Paystack before sending anything.
+ *
+ * More in docs/shop-orders.md. Database: supabase/shop_orders.sql.
+ */
+const ORDER_STATUSES = ['unpaid', 'processing', 'shipped', 'delivered', 'cancelled'];
+const ORDERS_PER_HOUR = 60;        // more than this and it is somebody playing with the form
+const ORDER_ALERTS_PER_HOUR = 10;  // WhatsApp messages to the store about them
+
+// The products in a basket, by id. null when the shop can't be read just now.
+async function orderProducts(env, lines) {
+  const ids = [...new Set(lines.map((l) => String(l?.id || '')).filter(isUuid))];
+  if (!ids.length) return new Map();
+  const r = await sbJson(env, `shop_products?select=id,name,emoji,price,var_groups,variants,active&id=in.(${ids.join(',')})`);
+  return r.ok && Array.isArray(r.body) ? new Map(r.body.map((p) => [p.id, p])) : null;
+}
+
+// One line of a basket as the shop knows it: { name, emoji, price, pack }, with
+// pack like "Pack Size: 3 cans". { gone } when it is not sold any more, and
+// { choose } when its size, flavour or colour is missing or no longer offered.
+function orderLineInShop(line, products) {
+  const p = products.get(String(line?.id || ''));
+  if (!p || !p.active) return { gone: true };
+  const groups = Array.isArray(p.var_groups) && p.var_groups.length ? p.var_groups
+    : Array.isArray(p.variants) && p.variants.length ? [{ type: 'Size', values: p.variants }] : [];
+  const picked = Array.isArray(line.packs) ? line.packs : [];
+  if (picked.length !== groups.length) return { choose: true };
+  // Baskets filled before Dec 2026 have the price inside the name: "3 cans₦10,249"
+  const plain = (v) => String(v ?? '').replace(/₦[\d,]+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  let price = Number(p.price) || 0;
+  const pack = [];
+  for (const [n, g] of groups.entries()) {
+    const at = (g.values || []).findIndex((v) => plain(v) === plain(picked[n]?.value));
+    if (at < 0) return { choose: true };
+    price = Number(g.prices?.[at]) || price;
+    pack.push(`${(g.type === 'Other' ? g.customLabel : g.type) || 'Option'}: ${g.values[at]}`);
+  }
+  return price > 0 ? { name: p.name, emoji: p.emoji, price, pack: pack.join(', ') } : { gone: true };
+}
+
+// POST /api/orders/prices  { items: [{ id, packs: [{ value }] }] }
+// → { items: [{ price } | { gone } | { choose }] }, in the same order
+async function handleOrderPrices(request, env) {
+  if (!env.SUPABASE_URL) return userJson({ error: 'Server not configured' }, 503);
+  const b = await request.json().catch(() => null);
+  if (!Array.isArray(b?.items) || !b.items.length || b.items.length > 100) return userJson({ error: 'A basket is required' }, 400);
+  const products = await orderProducts(env, b.items);
+  if (!products) return userJson({ error: 'Could not read the prices' }, 502);
+  return userJson({ items: b.items.map((l) => { const { price, gone, choose } = orderLineInShop(l, products); return { price, gone, choose }; }) });
+}
+
+// What Paystack says about a payment: { paid, id, total }, or null when there is
+// no answer (no key set, no connection, a reference it does not know).
+async function paystackPayment(env, reference) {
+  const key = String(env.PAYSTACK_SECRET_KEY || '').trim();
+  if (!key) return null;
+  try {
+    const r = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+    const d = r.ok ? (await r.json()).data : null;
+    if (!d) { console.error('paystack check:', r.status); return null; }
+    return { paid: d.status === 'success' && d.currency === 'NGN', id: `${d.domain === 'test' ? 'test-' : ''}${d.id}`, total: Math.round(Number(d.amount) / 100) };
+  } catch (err) {
+    console.error('paystack check failed:', err?.message ?? err);
+    return null;
+  }
+}
+
+// The shop account (account.html) behind a Supabase sign-in, or null
+async function shopUserId(env, token) {
+  if (typeof token !== 'string' || !token || token.length > 5000 || !env.SUPABASE_ANON) return null;
+  try {
+    const r = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(6000) });
+    const id = r.ok ? (await r.json()).id : null;
+    return isUuid(id) ? id : null;
+  } catch { return null; }
+}
+
+// POST /api/orders  { reference, paid, total, customer: { name, phone, email,
+//   address, state, notes }, items: [{ id, name, variant, qty, price, packs }], token }
+// The checkout sends a paid order again until it gets an answer, so the same
+// reference is saved once. A mistake in a paid order is saved and shown in the
+// admin rather than refused: the money has already been taken.
+async function handleOrderSave(request, url, env, ctx) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return userJson({ error: 'Server not configured' }, 503);
+  if (!sameOrigin(request, url)) return userJson({ error: 'Not allowed' }, 403);
+  const raw = await request.text();
+  if (raw.length > 60000) return userJson({ error: 'Too long' }, 413);
+  let b;
+  try { b = JSON.parse(raw); } catch { return userJson({ error: 'Invalid request' }, 400); }
+
+  const reference = String(b?.reference || '');
+  const madeAt = Number((/^PP-(\d{13})-[A-Z0-9]{1,8}$/.exec(reference) || [])[1]);
+  const c = b?.customer || {};
+  const name = cleanText(c.name, 100), phone = cleanText(c.phone, 30);
+  const lines = Array.isArray(b?.items) ? b.items.slice(0, 100) : [];
+  if (!madeAt || !name || !phone || !lines.length) return userJson({ error: 'The order is not complete' }, 400);
+
+  const known = await sbJson(env, `orders?select=id&reference=eq.${reference}`);
+  if (!known.ok) return userJson({ error: 'Could not save the order' }, 502);
+  if (known.body.length) return userJson({ ok: true });
+
+  const [products, payment, userId, recent] = await Promise.all([
+    orderProducts(env, lines),
+    b.paid ? paystackPayment(env, reference) : null,
+    shopUserId(env, b.token),
+    sbJson(env, `orders?select=id&created_at=gte.${new Date(Date.now() - 36e5).toISOString()}&limit=${ORDERS_PER_HOUR}`),
+  ]);
+  if (!products || !recent.ok) return userJson({ error: 'Could not save the order' }, 502);
+  if (recent.body.length >= ORDERS_PER_HOUR && !payment?.paid) return userJson({ error: 'Too many orders just now. Try again in a few minutes.' }, 429);
+
+  const naira = (v) => { const n = Math.round(Number(v)); return n >= 0 && n < 2e9 ? n : 0; };
+  const items = lines.map((l) => {
+    const s = orderLineInShop(l, products);
+    const qty = Math.min(999, Math.max(1, Math.round(Number(l?.qty)) || 1));
+    // Not in the shop as asked: keep the customer's words and price, and say so
+    return s.price ? { id: l.id, n: s.name, e: s.emoji, v: s.pack || undefined, p: s.price, qty }
+      : { id: isUuid(l?.id) ? l.id : undefined, n: cleanText(l?.name, 160) || 'Unknown item', v: cleanText(l?.variant, 200) || undefined, p: naira(l?.price), qty, unlisted: true };
+  });
+  const paid = !!b.paid && payment?.paid !== false;
+  const row = {
+    reference,
+    status: paid ? 'processing' : 'unpaid',
+    transaction_id: payment?.paid ? payment.id : b.paid ? null : 'whatsapp',
+    customer_name: name,
+    phone,
+    email: cleanText(c.email, 160),
+    address: [cleanText(c.address, 300), cleanText(c.state, 40)].filter(Boolean).join(', ') || null,
+    notes: cleanText(c.notes, 500),
+    items: JSON.stringify(items),
+    total: payment?.paid ? payment.total : naira(b.total),
+    user_id: userId,
+  };
+  // An order that waited in the browser for a connection keeps the time it was made
+  if (madeAt < Date.now() && madeAt > Date.now() - 14 * 864e5) row.created_at = new Date(madeAt).toISOString();
+
+  const saved = await sbJson(env, 'orders?on_conflict=reference', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify(row),
+  });
+  if (!saved.ok) {
+    console.error('order not saved:', saved.status, JSON.stringify(saved.body).slice(0, 300));
+    return userJson({ error: 'Could not save the order' }, 502);
+  }
+  // No message when Paystack says the payment they claim did not go through
+  if (saved.body.length && recent.body.length < ORDER_ALERTS_PER_HOUR && paid === !!b.paid) {
+    const what = items.slice(0, 5).map((i) => `${i.qty} × ${i.n}${i.v ? ` (${i.v})` : ''}`).join('\n');
+    const money = `₦${row.total.toLocaleString('en-NG')}`;
+    ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `🛒 New shop order, ${money}${paid ? '' : ', *not paid yet*'}\n\n${what}${items.length > 5 ? `\nand ${items.length - 5} more` : ''}\n\n${name}, ${phone}${row.address ? `\n${row.address}` : ''}\n\n${
+      !paid ? 'They were asked to send it on WhatsApp. Agree the payment and delivery there.'
+        : payment ? '✅ Paystack confirmed the payment.' : `⚠️ Find ${reference} in your Paystack before you send anything.`
+    }\n\nSee it in your site admin → Orders: ${SITE}/admin.html#orders` }));
+  }
+  return userJson({ ok: true });
+}
 
 // POST /api/admin/orders  { token, action: 'list' | 'status', id, status }
 async function handleAdminOrders(request, env) {
@@ -6134,9 +6302,10 @@ function renderVarGroups(p) {
   if (!groups.length) return '';
   return groups.map(g => {
     const label = g.type === 'Other' ? (g.customLabel || 'Option') : (g.type || 'Option');
-    const opts = (g.values || []).map(v =>
-      `<button class="pv-opt" onclick="this.closest('.pv-options').querySelectorAll('.pv-opt').forEach(b=>b.classList.remove('selected'));this.classList.add('selected')">${esc(v)}</button>`
-    ).join('');
+    const opts = (g.values || []).map((v, i) => {
+      const price = Number(g.prices?.[i]) || 0;
+      return `<button class="pv-opt" data-v="${esc(v)}" data-vprice="${price || ''}" onclick="pickPack(this)">${esc(v)}${price ? `<span class="pv-price">₦${price.toLocaleString('en-NG')}</span>` : ''}</button>`;
+    }).join('');
     return `<div class="pv-group"><div class="pv-label">${esc(label)}</div><div class="pv-options">${opts}</div></div>`;
   }).join('');
 }
@@ -6352,6 +6521,8 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 .pv-opt{border:1.5px solid var(--border);border-radius:50px;padding:7px 16px;font-size:13px;font-weight:700;cursor:pointer;background:var(--white);font-family:'Nunito',sans-serif;transition:all .15s}
 .pv-opt:hover{border-color:var(--orange);color:var(--orange)}
 .pv-opt.selected{border-color:var(--orange);background:var(--orange);color:#fff}
+.pv-price{display:block;font-size:11px;font-weight:800;color:var(--orange);margin-top:2px}
+.pv-opt.selected .pv-price{color:#fff}
 .pv-group-err{outline:2px solid #e74c3c;border-radius:8px;padding:6px;animation:pvShake .35s}
 @keyframes pvShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .related-section{padding:48px 0 0}
@@ -6552,26 +6723,8 @@ ${p.review_count > 0 ? `
         <div class="co-summary" id="coSummaryBlock"></div>
         <div style="background:var(--light);border-radius:var(--r);padding:16px;font-size:13px"><div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--gray);margin-bottom:10px">Delivering to</div><div id="coReviewDetails" style="display:flex;flex-direction:column;gap:5px"></div></div>
       </div>
-      <div class="co-section" id="coStep3">
-        <div class="co-test-banner">&#x1F9EA; Test mode &#x2014; use card <strong>4084 0840 8408 4081</strong> &#xB7; Exp: any future date &#xB7; CVV: any 3 digits</div>
-        <div class="co-pay-info"><div class="co-pay-ico">&#x1F512;</div><div class="co-pay-text"><h4>Secure payment via Paystack</h4><p>Your payment is encrypted and processed securely. PuppyPlace.ng never stores your card details.</p></div></div>
-        <div class="co-summary" id="coPaySummary"></div>
-        <div style="text-align:center;font-size:11px;color:var(--gray);font-weight:700;">&#x1F510; SSL Encrypted &nbsp;&#xB7;&nbsp; &#x2705; Paystack Secured &nbsp;&#xB7;&nbsp; &#x1F1F3;&#x1F1EC; Nigerian Payment Gateway</div>
-      </div>
-      <div class="co-section" id="coStep4">
-        <div class="co-success">
-          <div class="co-success-ico">&#x1F389;</div>
-          <h3>Order Confirmed!</h3>
-          <p>Thank you for shopping with PuppyPlace.ng. A confirmation email is on its way to you.</p>
-          <div class="co-success-ref"><span>Order Reference</span><strong id="coOrderRef">&#x2014;</strong></div>
-          <div class="co-success-steps"><h4>What happens next</h4>
-            <div class="co-ss-item"><div class="co-ss-dot">1</div><div><strong>Confirmation email</strong> sent to your inbox within 2 minutes.</div></div>
-            <div class="co-ss-item"><div class="co-ss-dot">2</div><div><strong>Order processing</strong> begins immediately.</div></div>
-            <div class="co-ss-item"><div class="co-ss-dot">3</div><div><strong>Delivery update</strong> with tracking info and expected date.</div></div>
-          </div>
-          <button class="drawer-co-btn" onclick="closeCheckout()">Continue Shopping &#x1F43E;</button>
-        </div>
-      </div>
+      <div class="co-section" id="coStep3"></div>
+      <div class="co-section" id="coStep4"></div>
     </div>
     <div class="co-footer" id="coFooter">
       <button class="co-btn-back" id="coBtnBack" onclick="coBack()" style="display:none">&#x2190; Back</button>
@@ -6608,11 +6761,10 @@ ${p.review_count > 0 ? `
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
 <script src="https://js.paystack.co/v1/inline.js"></script>
 <script src="/config.js"></script>
+<script src="/pp-order.js"></script>
 <script>
 const fmt=n=>'₦'+n.toLocaleString('en-NG');
 const escH=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const PAYSTACK_PUBLIC_KEY=(window.PPCONFIG&&window.PPCONFIG.PAYSTACK_PUBLIC_KEY)||'';
-const N8N_WEBHOOK_URL=(window.PPCONFIG&&window.PPCONFIG.N8N_WEBHOOK_URL)||'';
 let _supabase=null;
 try{if(window.supabase&&window.PPCONFIG&&window.PPCONFIG.SUPABASE_URL){_supabase=window.supabase.createClient(window.PPCONFIG.SUPABASE_URL,window.PPCONFIG.SUPABASE_ANON);}}catch(e){console.warn('Supabase init failed:',e.message);}
 let cartItems=[],wishItems=[];
@@ -6627,24 +6779,27 @@ function updateBadges(){
 }
 function ppEvent(e,id,name,price){try{window.ppPixel&&ppPixel(e,id,name,price);}catch(x){}try{if(localStorage.getItem('pp_notrack'))return;var v=JSON.stringify({event:e,id:id,name:name,price:price,path:location.pathname});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-event',v);else fetch('/api/track-event',{method:'POST',body:v,keepalive:true}).catch(function(){});}catch(x){}}
 function showToast(msg){var t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},2500);}
+// A size, flavour or colour tapped: the page shows its price, and the WhatsApp buttons name it
+function pickPack(b){
+  b.closest('.pv-options').querySelectorAll('.pv-opt').forEach(function(x){x.classList.remove('selected');});
+  b.classList.add('selected');
+  var prod=window.__pp_prod||{},price=prod.p||0,names=[];
+  document.querySelectorAll('.pv-opt.selected').forEach(function(x){price=Number(x.dataset.vprice)||price;names.push(x.dataset.v);});
+  document.querySelector('.pi-price').textContent=fmt(price);
+  // The old price and the discount belong to the pack the page opens with
+  document.querySelectorAll('.pi-orig,.pi-disc').forEach(function(x){x.style.display=price===prod.p?'':'none';});
+  document.querySelectorAll('#piActions a[href*="wa.me"],#mobAtcBar a[href*="wa.me"]').forEach(function(a){
+    a.href=a.href.split('?')[0]+'?text='+encodeURIComponent("Hi! I'm interested in "+prod.n+', '+names.join(', ')+' ('+fmt(price)+')');
+  });
+}
 function addToCartBtn(){
   var prod=window.__pp_prod||{};
   var id=prod.id;if(!id)return;
-  var groups=document.querySelectorAll('.pv-group');
-  var varParts=[],storedGroups=[],missing=false;
-  groups.forEach(function(grp){
-    var labelEl=grp.querySelector('.pv-label');
-    var label=labelEl?labelEl.textContent.trim():'Option';
-    var sel=grp.querySelector('.pv-opt.selected');
-    if(!sel){grp.classList.add('pv-group-err');setTimeout(function(){grp.classList.remove('pv-group-err');},800);missing=true;}
-    else{varParts.push(label+': '+sel.textContent.trim());storedGroups.push({label:label,values:Array.from(grp.querySelectorAll('.pv-opt')).map(function(b){return b.textContent.trim();}),selected:sel.textContent.trim()});}
-  });
-  if(missing){showToast('Please select all options first');return;}
-  var variantStr=varParts.join(', ');
-  var cid=variantStr?id+'||'+variantStr:id;
-  var ex=cartItems.find(function(i){return (i.cid||i.id)===cid;});
-  if(ex)ex.qty++;else cartItems.push({cid:cid,id:id,n:prod.n,e:prod.e,img:prod.img||null,cat:prod.cat,p:prod.p||0,qty:1,variant:variantStr,varGroups:storedGroups});
-  ppEvent('cart_add',id,prod.n,prod.p||0);
+  var pick=pickedPacks(document,id,prod.p||0);
+  if(!pick){showToast('Please select all options first');return;}
+  var ex=cartItems.find(function(i){return (i.cid||i.id)===pick.cid;});
+  if(ex)ex.qty++;else cartItems.push({cid:pick.cid,id:id,n:prod.n,e:prod.e,img:prod.img||null,cat:prod.cat,p:pick.price,qty:1,variant:pick.variant,varGroups:pick.varGroups});
+  ppEvent('cart_add',id,prod.n,pick.price);
   try{saveCart();}catch(e){}
   try{updateBadges();}catch(e){}
   try{renderCartDrawer();}catch(e){console.error('[PuppyPlace] renderCartDrawer error:',e);}
@@ -6659,19 +6814,6 @@ function changeQty(cid,delta){
   if(!item)return;
   item.qty+=delta;
   if(item.qty<=0){removeFromCart(cid);return;}
-  saveCart();updateBadges();renderCartDrawer();
-}
-function changeCartVariant(cid,groupLabel,newValue){
-  var item=cartItems.find(function(i){return (i.cid||i.id)===cid;});
-  if(!item||!item.varGroups)return;
-  var group=item.varGroups.find(function(g){return g.label===groupLabel;});
-  if(!group)return;
-  group.selected=newValue;
-  var newVariant=item.varGroups.map(function(g){return g.label+': '+g.selected;}).join(', ');
-  var newCid=newVariant?item.id+'||'+newVariant:item.id;
-  var existing=cartItems.find(function(i){return (i.cid||i.id)===newCid&&(i.cid||i.id)!==cid;});
-  if(existing){existing.qty+=item.qty;cartItems=cartItems.filter(function(i){return (i.cid||i.id)!==cid;});}
-  else{item.cid=newCid;item.variant=newVariant;}
   saveCart();updateBadges();renderCartDrawer();
 }
 function renderCartDrawer(){
@@ -6766,109 +6908,6 @@ function renderWishDrawer(){
 }
 function openWishlist(){document.getElementById('wishDrawer').classList.add('open');document.getElementById('wishOverlay').classList.add('open');document.body.style.overflow='hidden';}
 function closeWishlist(){document.getElementById('wishDrawer').classList.remove('open');document.getElementById('wishOverlay').classList.remove('open');document.body.style.overflow='';}
-var coCurrentStep=1;
-function cartTotal(){return cartItems.reduce(function(s,i){return s+i.p*i.qty;},0);}
-function openCheckout(){
-  if(!cartItems.length){alert('Your cart is empty!');return;}
-  ppEvent('checkout_start',null,null,cartItems.reduce(function(t,i){return t+i.p*i.qty;},0));
-  closeCart();coCurrentStep=1;renderCoStep(1);
-  document.getElementById('coBg').classList.add('open');document.body.style.overflow='hidden';
-}
-function closeCheckout(){document.getElementById('coBg').classList.remove('open');document.body.style.overflow='';}
-function renderCoStep(step){
-  document.querySelectorAll('.co-section').forEach(function(s){s.classList.remove('active');});
-  document.getElementById('coStep'+step).classList.add('active');
-  [1,2,3].forEach(function(n){
-    var el=document.getElementById('step'+n+'ind');
-    el.classList.remove('active','done');
-    if(n<step)el.classList.add('done');else if(n===step)el.classList.add('active');
-  });
-  document.getElementById('line1').classList.toggle('done',step>1);
-  document.getElementById('line2').classList.toggle('done',step>2);
-  var footer=document.getElementById('coFooter'),btnBack=document.getElementById('coBtnBack'),btnLbl=document.getElementById('coBtnLabel');
-  if(step===4){footer.style.display='none';return;}
-  footer.style.display='';btnBack.style.display=step>1?'':'none';
-  if(step===1)btnLbl.textContent='Continue to Review →';
-  if(step===2){btnLbl.textContent='Proceed to Payment →';buildReview();}
-  if(step===3){btnLbl.textContent='🔒 Pay Now — '+fmt(cartTotal());buildPaySummary();}
-}
-function coNext(){
-  if(coCurrentStep===1){if(!validateStep1())return;coCurrentStep=2;}
-  else if(coCurrentStep===2){coCurrentStep=3;}
-  else if(coCurrentStep===3){launchPaystack();return;}
-  renderCoStep(coCurrentStep);
-}
-function coBack(){if(coCurrentStep>1){coCurrentStep--;renderCoStep(coCurrentStep);}}
-function validateStep1(){
-  var ok=true;
-  [{id:'coName',err:'coNameErr',test:function(v){return v.trim().length>=2;}},
-   {id:'coPhone',err:'coPhoneErr',test:function(v){return /^0[7-9][01]\\d{8}$/.test(v.replace(/\\s/g,''));}},
-   {id:'coEmail',err:'coEmailErr',test:function(v){return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v);}},
-   {id:'coAddress',err:'coAddressErr',test:function(v){return v.trim().length>=5;}},
-   {id:'coState',err:'coStateErr',test:function(v){return v!=='';}}
-  ].forEach(function(f){
-    var inp=document.getElementById(f.id),err=document.getElementById(f.err),valid=f.test(inp.value);
-    inp.classList.toggle('error',!valid);err.classList.toggle('show',!valid);if(!valid)ok=false;
-  });
-  return ok;
-}
-['coName','coPhone','coEmail','coAddress','coState'].forEach(function(id){
-  var el=document.getElementById(id);
-  if(el)el.addEventListener('input',function(){this.classList.remove('error');var e=document.getElementById(id+'Err');if(e)e.classList.remove('show');});
-});
-function buildReview(){
-  var itemsHtml=cartItems.map(function(i){
-    return '<div class="co-sum-item"><div class="co-sum-item-left"><span class="co-sum-emoji">'+escH(i.e)+'</span><span class="co-sum-name">'+escH(i.n)+'</span><span class="co-sum-qty">&times;'+i.qty+'</span></div><span class="co-sum-price">'+fmt(i.p*i.qty)+'</span></div>';
-  }).join('');
-  document.getElementById('coSummaryBlock').innerHTML='<div class="co-sum-title">Order Summary</div><div class="co-sum-items">'+itemsHtml+'</div><div class="co-sum-divider"></div><div class="co-sum-total"><span>Total</span><span>'+fmt(cartTotal())+'</span></div>';
-  document.getElementById('coReviewDetails').innerHTML=[
-    ['👤 Name',document.getElementById('coName').value],
-    ['📞 Phone',document.getElementById('coPhone').value],
-    ['✉️ Email',document.getElementById('coEmail').value],
-    ['📍 Address',document.getElementById('coAddress').value],
-    ['🗺️ State',document.getElementById('coState').value],
-  ].map(function(pair){return '<div style="display:flex;gap:8px;font-size:13px"><span style="color:#868686;width:90px;flex-shrink:0">'+pair[0]+'</span><strong>'+escH(pair[1])+'</strong></div>';}).join('');
-}
-function buildPaySummary(){
-  document.getElementById('coPaySummary').innerHTML='<div class="co-sum-title">Order Total</div><div class="co-sum-divider"></div><div class="co-sum-total" style="font-size:20px"><span>Amount to pay</span><span style="color:#ed6436">'+fmt(cartTotal())+'</span></div>';
-}
-function getLoggedInUser(){
-  var raw=localStorage.getItem('sb-fsrkzhknqonpjjkjwqlw-auth-token');
-  if(!raw)return null;
-  try{var u=JSON.parse(raw)&&JSON.parse(raw).user;if(!u)return null;return{id:u.id,name:(u.user_metadata&&u.user_metadata.name)||u.email.split('@')[0],email:u.email,phone:(u.user_metadata&&u.user_metadata.phone)||''};}catch(e){return null;}
-}
-async function saveOrderToSupabase(ref){
-  if(!_supabase)return;
-  try{
-    var order={reference:ref,status:'processing',customer_name:document.getElementById('coName').value,email:document.getElementById('coEmail').value,phone:document.getElementById('coPhone').value,address:document.getElementById('coAddress').value+', '+document.getElementById('coState').value,notes:document.getElementById('coNotes').value||'',items:cartItems.map(function(i){return{id:i.id,n:i.n,e:i.e,p:i.p,qty:i.qty};}),total:cartTotal()};
-    var user=getLoggedInUser();if(user)order.user_id=user.id;
-    await _supabase.from('orders').insert(order);
-  }catch(e){console.warn('Order save failed:',e.message);}
-}
-function launchPaystack(){
-  var btnNext=document.getElementById('coBtnNext'),spinner=document.getElementById('coSpinner'),btnLbl=document.getElementById('coBtnLabel');
-  btnNext.disabled=true;spinner.classList.add('show');btnLbl.textContent='Opening payment…';
-  var ref='PP-'+Date.now()+'-'+Math.random().toString(36).slice(2,7).toUpperCase();
-  document.getElementById('coOrderRef').textContent=ref;
-  PaystackPop.setup({
-    key:PAYSTACK_PUBLIC_KEY,email:document.getElementById('coEmail').value,
-    amount:cartTotal()*100,currency:'NGN',ref:ref,
-    metadata:{custom_fields:[
-      {display_name:'Customer Name',variable_name:'name',value:document.getElementById('coName').value},
-      {display_name:'Phone',variable_name:'phone',value:document.getElementById('coPhone').value},
-      {display_name:'Address',variable_name:'address',value:document.getElementById('coAddress').value},
-      {display_name:'State',variable_name:'state',value:document.getElementById('coState').value},
-    ]},
-    callback:function(response){saveOrderToSupabase(ref);sendToN8n(ref,response.transaction);try{window.ppPixel&&ppPixel('purchase',null,null,cartTotal());}catch(x){}},
-    onClose:function(){btnNext.disabled=false;spinner.classList.remove('show');btnLbl.textContent='🔒 Pay Now — '+fmt(cartTotal());}
-  }).openIframe();
-}
-async function sendToN8n(ref,transactionId){
-  try{
-    await fetch(N8N_WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reference:ref,transaction_id:transactionId||'N/A',timestamp:new Date().toISOString(),customer:{name:document.getElementById('coName').value,phone:document.getElementById('coPhone').value,email:document.getElementById('coEmail').value,address:document.getElementById('coAddress').value,state:document.getElementById('coState').value,notes:document.getElementById('coNotes').value||''},items:cartItems.map(function(i){return{id:i.id,name:i.n,category:i.cat,price:i.p,quantity:i.qty,subtotal:i.p*i.qty};}),total:cartTotal(),currency:'NGN',source:'puppyplace.ng'})});
-  }catch(e){console.warn('n8n webhook failed:',e.message);}
-  coCurrentStep=4;renderCoStep(4);cartItems=[];saveCart();updateBadges();renderCartDrawer();
-}
 function goSearch(){var q=document.getElementById('mobSI').value.trim();window.location.href='/shop.html'+(q?'?q='+encodeURIComponent(q):'');}
 async function shareProduct(){
   var prod=window.__pp_prod||{};
