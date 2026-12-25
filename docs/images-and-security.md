@@ -62,6 +62,7 @@ change. After `supabase/lock_tables.sql`:
 | `blog_posts` | read published posts |
 | `profiles` | nothing; a signed-in customer reads their own |
 | `orders` | nothing; a signed-in customer reads their own (`shop_orders.sql`, [shop-orders.md](shop-orders.md)) |
+| `shop_enquiries` | nothing (`shop_enquiries.sql`, [messages.md](messages.md)) |
 
 The admin changes products, posts and settings through `/api/admin/data` with
 its log-in, which allows only those three tables.

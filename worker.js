@@ -180,6 +180,10 @@ export default {
     if (url.pathname === '/api/orders/prices' && request.method === 'POST') return handleOrderPrices(request, env);
     if (url.pathname === '/api/orders' && request.method === 'POST') return handleOrderSave(request, url, env, ctx);
 
+    // "Find a product" on the home page and the form on the Contact page (pp-enquiry.js)
+    if (url.pathname === '/api/enquiries' && request.method === 'POST') return handleEnquiry(request, url, env, ctx);
+    if (url.pathname === '/api/admin/enquiries' && request.method === 'POST') return handleAdminEnquiries(request, env);
+
     // The admin dashboard's numbers, and the order list with its status changes
     if (url.pathname === '/api/admin/overview' && request.method === 'POST') {
       return handleAdminOverview(request, env);
@@ -741,6 +745,77 @@ async function handleAdminOrders(request, env) {
   }
 
   return jsonResp({ error: 'Unknown action' }, 400);
+}
+
+/* ── MESSAGES TO PUPPYPLACE ────────────────────────────────────────────────
+ * What people send with "Find a product" on the home page and the form on the
+ * Contact page. Each is saved for Admin → Messages → To PuppyPlace, and the
+ * store gets it on WhatsApp. The page says thank you only when this has answered
+ * ok; otherwise it offers WhatsApp with everything already written.
+ *
+ * Database: supabase/shop_enquiries.sql.
+ */
+const ENQUIRIES_PER_HOUR = 60;       // more than this and it is somebody playing with the form
+const ENQUIRY_ALERTS_PER_HOUR = 10;  // WhatsApp messages to the store about them
+
+// POST /api/enquiries  { id, kind: 'product' | 'contact', name, email, phone,
+//   message, subject, order_ref }
+// The page makes the id and keeps it when it tries again, so nothing is saved twice.
+async function handleEnquiry(request, url, env, ctx) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return userJson({ error: 'Server not configured' }, 503);
+  if (!sameOrigin(request, url)) return userJson({ error: 'Not allowed' }, 403);
+  const raw = await request.text();
+  if (raw.length > 30000) return userJson({ error: 'Too long' }, 413);
+  let b;
+  try { b = JSON.parse(raw); } catch { return userJson({ error: 'Invalid request' }, 400); }
+
+  const row = {
+    id: isUuid(b?.id) ? b.id : crypto.randomUUID(),
+    kind: b?.kind === 'product' ? 'product' : 'contact',
+    name: cleanText(b?.name, 100),
+    email: cleanText(b?.email, 160),
+    phone: cleanText(b?.phone, 30),
+    subject: cleanText(b?.subject, 80),
+    order_ref: cleanText(b?.order_ref, 60),
+    message: communityText(b?.message, 4000),
+  };
+  if (!row.name || !row.message || !(row.phone || row.email)) return userJson({ error: 'Your name, your number or email, and a message are needed' }, 400);
+
+  const recent = await sbJson(env, `shop_enquiries?select=id&created_at=gte.${new Date(Date.now() - 36e5).toISOString()}&limit=${ENQUIRIES_PER_HOUR}`);
+  if (recent.ok && recent.body.length >= ENQUIRIES_PER_HOUR) return userJson({ error: 'Too many messages just now' }, 429);
+  const saved = recent.ok ? await sbJson(env, 'shop_enquiries?on_conflict=id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify(row),
+  }) : recent;
+  if (!saved.ok) {
+    console.error('enquiry not saved:', saved.status, JSON.stringify(saved.body).slice(0, 300));
+    return userJson({ error: 'Could not save the message' }, 502);
+  }
+  if (saved.body.length && recent.body.length < ENQUIRY_ALERTS_PER_HOUR) {
+    const head = row.kind === 'product' ? '🔍 Somebody is looking for a product' : `✉️ New message from the Contact page${row.subject ? `: ${row.subject}` : ''}`;
+    ctx.waitUntil(sendWhatsApp(env, { to: 'owner', text: `${head}\n\n${quoteText(row.message, 700)}\n\n${[row.name, row.phone, row.email].filter(Boolean).join(', ')}${row.order_ref ? `\nOrder: ${row.order_ref}` : ''}\n\nSee it in your site admin → Messages: ${SITE}/admin.html#enquiries` }));
+  }
+  return userJson({ ok: true });
+}
+
+// POST /api/admin/enquiries  { token, action: 'list' | 'status' | 'delete', id, status: 'new' | 'answered' }
+async function handleAdminEnquiries(request, env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return jsonResp({ error: 'Server not configured' }, 503);
+  let b;
+  try { b = await request.json(); } catch { return jsonResp({ error: 'Invalid request' }, 400); }
+  if (!(await verifyToken(b?.token, env))) return jsonResp({ error: 'Unauthorized' }, 401);
+
+  if (b.action === 'list') {
+    const r = await sbJson(env, 'shop_enquiries?select=*&order=created_at.desc&limit=500');
+    return r.ok ? jsonResp({ ok: true, enquiries: r.body }, 200) : jsonResp({ error: 'Could not read the messages' }, 500);
+  }
+  const change = b.action === 'delete' ? { method: 'DELETE' }
+    : b.action === 'status' && ['new', 'answered'].includes(b.status) ? { method: 'PATCH', body: JSON.stringify({ status: b.status }) } : null;
+  if (!change || !isUuid(b.id)) return jsonResp({ error: 'Unknown action' }, 400);
+  const r = await sbJson(env, `shop_enquiries?id=eq.${b.id}`, { ...change, headers: { Prefer: 'return=representation' } });
+  if (!r.ok) return jsonResp({ error: 'Could not change the message' }, 500);
+  return r.body.length ? jsonResp({ ok: true }, 200) : jsonResp({ error: 'Message not found' }, 404);
 }
 
 // Returns headers using the service key when available, anon key as fallback
@@ -2452,7 +2527,7 @@ function communityHoldReason(body) {
 }
 
 const isUuid = (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(v ?? ''));
-const quoteText = (s, max = 120) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+const quoteText = (s, max = 120) => (s.length > max ? `${s.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '').trimEnd()}…` : s); // never half an emoji
 
 // What somebody typed: no control or invisible characters, at most one empty line in a row.
 function communityText(v, max) {

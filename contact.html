@@ -80,7 +80,7 @@ a{text-decoration:none;color:inherit;}
 .form-textarea{min-height:140px;resize:vertical;font-family:'Nunito',sans-serif;}
 .submit-btn{width:100%;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:15px;font-family:'Nunito',sans-serif;font-size:15px;font-weight:800;cursor:pointer;transition:background var(--trans);}
 .submit-btn:hover{background:var(--orange-d);}
-.success-msg{display:none;background:rgba(46,204,113,.08);border:1px solid rgba(46,204,113,.2);border-radius:var(--r);padding:20px 24px;text-align:center;color:var(--green);font-weight:800;font-size:15px;margin-top:20px;}
+.success-msg{display:none;background:rgba(46,204,113,.08);border:1px solid rgba(46,204,113,.2);border-radius:var(--r);padding:20px 24px;text-align:center;color:#157347;font-weight:800;font-size:15px;margin-top:20px;}
 
 footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:48px 24px 24px;margin-top:0;}
 .footer-inner{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:32px;padding-bottom:32px;border-bottom:1px solid rgba(255,255,255,.08);}
@@ -203,17 +203,17 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:48px 24px 24px;marg
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Full Name <span>*</span></label>
-            <input class="form-input" id="cName" type="text" placeholder="e.g. Emeka Okafor"/>
+            <input class="form-input" id="cName" type="text" maxlength="100" placeholder="e.g. Emeka Okafor"/>
           </div>
           <div class="form-group">
             <label class="form-label">Email Address <span>*</span></label>
-            <input class="form-input" id="cEmail" type="email" placeholder="you@email.com"/>
+            <input class="form-input" id="cEmail" type="email" maxlength="160" placeholder="you@email.com"/>
           </div>
         </div>
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Phone / WhatsApp</label>
-            <input class="form-input" id="cPhone" type="tel" placeholder="08012345678"/>
+            <input class="form-input" id="cPhone" type="tel" maxlength="30" placeholder="08012345678"/>
           </div>
           <div class="form-group">
             <label class="form-label">Subject <span>*</span></label>
@@ -230,13 +230,13 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:48px 24px 24px;marg
         </div>
         <div class="form-group">
           <label class="form-label">Order Reference (optional)</label>
-          <input class="form-input" id="cRef" type="text" placeholder="e.g. PP-1234567890-ABCDE"/>
+          <input class="form-input" id="cRef" type="text" maxlength="60" placeholder="e.g. PP-1234567890-ABCDE"/>
         </div>
         <div class="form-group">
           <label class="form-label">Message <span>*</span></label>
-          <textarea class="form-input form-textarea" id="cMessage" placeholder="Describe your issue or question in detail…"></textarea>
+          <textarea class="form-input form-textarea" id="cMessage" maxlength="4000" placeholder="Describe your issue or question in detail…"></textarea>
         </div>
-        <button class="submit-btn" onclick="submitContact()">Send Message →</button>
+        <button class="submit-btn" onclick="submitContact(this)">Send Message →</button>
       </div>
       <div class="success-msg" id="contactSuccess">
         🎉 Message received! We'll get back to you within 24 hours.
@@ -262,7 +262,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:48px 24px 24px;marg
 </footer>
 
 <script>
-function submitContact() {
+async function submitContact(button) {
   const name    = document.getElementById('cName').value.trim();
   const email   = document.getElementById('cEmail').value.trim();
   const subject = document.getElementById('cSubject').value;
@@ -279,22 +279,16 @@ function submitContact() {
     document.getElementById('cEmail').style.borderColor = '#e74c3c'; return;
   }
 
-  // Fire-and-forget to any webhook if configured
-  try {
-    if (window.PPCONFIG?.N8N_WEBHOOK_URL) {
-      fetch(window.PPCONFIG.N8N_WEBHOOK_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'contact', name, email, phone: document.getElementById('cPhone').value, subject, ref: document.getElementById('cRef').value, message: msg, timestamp: new Date().toISOString() }),
-      }).catch(() => {});
-    }
-  } catch(_) {}
+  const phone = document.getElementById('cPhone').value.trim(), order_ref = document.getElementById('cRef').value.trim();
+  if (!await ppEnquiry(button, { kind: 'contact', name, email, phone, subject, order_ref, message: msg })) return;
 
   document.getElementById('contactForm').style.display = 'none';
-  document.getElementById('contactSuccess').style.display = 'block';
+  const done = document.getElementById('contactSuccess');
+  done.style.display = 'block';
+  done.scrollIntoView({ block: 'center' }); // the page has just become much shorter
 }
 </script>
-<script src="config.js" onerror="void 0"></script>
+<script src="/pp-enquiry.js"></script>
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
 <script src="/pp-account.js" defer></script><script src="/pp-pixel.js" defer></script>
 </body>

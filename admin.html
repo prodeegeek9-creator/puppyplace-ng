@@ -866,6 +866,16 @@ button.pic{cursor:pointer}
           <div class="rt-more" id="msgMore"></div>
         </div>
 
+        <div class="panel" id="panelEnquiries">
+          <div class="bar">
+            <div class="bar-t">Messages from your Contact page, and products people asked for on the home page.</div>
+            <div class="bar-b"><button class="ico-btn" onclick="loadEnquiries()" title="Refresh" aria-label="Refresh">↻</button></div>
+          </div>
+          <div class="dx-pills" id="enPills"></div>
+          <div class="dx-filters"><input type="search" id="enSearch" placeholder="Search name, number, email or message" aria-label="Search messages to PuppyPlace" oninput="renderEnquiries()"/></div>
+          <div id="enList"><div class="dx-empty">Loading…</div></div>
+        </div>
+
         <div class="panel" id="panelComments">
           <div class="bar">
             <div class="bar-t">What readers write under your articles. <span class="hide-m">A clean comment shows at once; one with a link, an email, a number or payment words waits here for you.</span></div>
@@ -1528,7 +1538,7 @@ addEventListener('keydown',e=>{
 const MENU=[
   {id:'dashboard',ico:'📊',name:'Dashboard',bar:true,pages:[['dashboard','Dashboard']]},
   {id:'pets',ico:'🐾',name:'Pets',bar:true,pages:[['pets','Listings'],['edits','Edit requests'],['guides','Breed guides']]},
-  {id:'messages',ico:'💬',name:'Messages',bar:true,pages:[['messages','Messages']]},
+  {id:'messages',ico:'💬',name:'Messages',bar:true,pages:[['messages','Buyers and sellers'],['enquiries','To PuppyPlace']]},
   {id:'orders',ico:'🧾',name:'Orders',bar:true,pages:[['orders','Orders']]},
   {id:'community',ico:'🐶',name:'Community',pages:[['community','Community']]},
   {id:'products',ico:'📦',name:'Products',site:true,pages:[['products','Products']]},
@@ -1539,7 +1549,7 @@ const MENU=[
 const OLD_PAGES={stats:'dashboard',leads:'messages'};
 const LOAD={
   dashboard:()=>loadDashboard(), pets:()=>loadPets(), edits:()=>loadEdits(), guides:()=>loadGuides(),
-  messages:()=>loadMessages(), orders:()=>loadOrders(), community:()=>loadCommunity(), products:()=>openProducts(),
+  messages:()=>loadMessages(), enquiries:()=>loadEnquiries(), orders:()=>loadOrders(), community:()=>loadCommunity(), products:()=>openProducts(),
   blog:()=>loadBlogPosts(), comments:()=>loadComments(), hero:()=>loadHeroSettings(), homepage:()=>renderHomepagePanel(),
 };
 let _page='', _in=false; // _in: signed in
@@ -1585,14 +1595,14 @@ document.addEventListener('click',e=>{ const a=e.target.closest('a[data-group],a
 /* What waits for the owner, page by page: the orange numbers in the menus and the list on the
  * dashboard. A number is only ever something to do, never a total. need(page, null) says that
  * page could not be looked at, so the dashboard never claims there is nothing when it can't know. */
-const NEED={}, _unchecked=new Set(['pets','edits','messages','orders','community','comments','guides']), _failed=new Set();
+const NEED={}, _unchecked=new Set(['pets','edits','messages','enquiries','orders','community','comments','guides']), _failed=new Set();
 function need(page,n){
   if(n==null) _failed.add(page); else { _failed.delete(page); NEED[page]=Number(n)||0; }
   _unchecked.delete(page); drawNeeds();
 }
 // Looked up as soon as the admin opens, and again with Refresh on the dashboard.
 function lookForWork(){
-  const looks={pets:()=>getOverview(Number($('dxDays').value)),orders:getOrders,edits:getEdits,messages:getThreads,community:getCommunity,comments:getComments,guides:getGuides};
+  const looks={pets:()=>getOverview(Number($('dxDays').value)),orders:getOrders,edits:getEdits,messages:getThreads,enquiries:getEnquiries,community:getCommunity,comments:getComments,guides:getGuides};
   for(const page in looks) if(page!==_page) looks[page]().catch(()=>need(page,null));
 }
 function drawNeeds(){
@@ -1608,13 +1618,14 @@ function renderAttention(){
     ['pets','🐾',n=>plural(n,'pet listing')+' to approve',pe&&pe.oldest_pending?`Oldest from ${ago(pe.oldest_pending)}`:'',"_petTab='pending'"],
     ['edits','✏️',n=>plural(n,'edit request')+' from sellers','Nothing changes until you approve',''],
     ['messages','🚩',n=>plural(n,'conversation')+' to check','Reported, or talking about payment',"_msgTab='check'"],
+    ['enquiries','✉️',n=>plural(n,'customer')+' waiting for your answer','They wrote to PuppyPlace, or asked for a product',"_enTab='new'"],
     ['community','🐶',n=>plural(n,'community post or comment','community posts and comments')+' to look at','Waiting for you, or reported',"_cyTab='needs'"],
     ['comments','🗨️',n=>plural(n,'blog comment')+' to look at','Hidden until you publish',"_cmTab='held'"],
     ['unpaid','💬',n=>plural(n,'order')+' not paid yet','Agree the payment on WhatsApp, or mark it cancelled',"_orderTab='unpaid'"],
     ['orders','🧾',n=>plural(n,'order')+' to send out',late?plural(late,'has','have')+' waited over 2 days':'Marked processing',"_orderTab='processing'"],
     ['guides','📘',n=>plural(n,'breed guide')+' to read','Hidden from buyers until you approve',''],
   ].filter(r=>NEED[r[0]]>0);
-  const names={pets:'pets',edits:'edit requests',messages:'messages',community:'the community',comments:'blog comments',orders:'orders',guides:'breed guides'};
+  const names={pets:'pets',edits:'edit requests',messages:'messages',enquiries:'messages to PuppyPlace',community:'the community',comments:'blog comments',orders:'orders',guides:'breed guides'};
   const lost=_failed.size?`<div class="dx-ok" style="color:#8a5a00">⚠ Could not look at ${[..._failed].map(p=>names[p]).join(', ')}. Try Refresh.</div>`:'';
   $('dxAttention').innerHTML=`<div class="dx-attn${rows.length||lost?'':' ok'}">${rows.length
     ?`<div class="dx-attn-h">Needs your attention</div><div class="dx-attn-l">${rows.map(([page,ico,t,s,first])=>`<a class="dx-attn-i" href="#${page==='unpaid'?'orders':page}"${first?` onclick="${first}"`:''}><i aria-hidden="true">${ico}</i><span>${t(NEED[page])}${s?`<small>${escHtml(s)}</small>`:''}</span><em class="dx-attn-go" aria-hidden="true">Open →</em></a>`).join('')}</div>${lost}`
@@ -2447,6 +2458,53 @@ async function openMessages(id){
     try{ localStorage.setItem(SEEN_KEY,JSON.stringify(seen)); }catch(e){}
     msgNeeds(); renderMessages();
   }
+}
+
+/* ── TO PUPPYPLACE: what people wrote on the Contact page, and "Find a product" on the home page ── */
+let _enquiries=[], _enTab='new';
+async function getEnquiries(){ _enquiries=(await adminApi('/api/admin/enquiries',{action:'list'})).enquiries||[]; needEnquiries(); }
+function needEnquiries(){ need('enquiries',_enquiries.filter(e=>e.status==='new').length); }
+async function loadEnquiries(){
+  loadingCards('enList');
+  try{ await getEnquiries(); }
+  catch(err){ need('enquiries',null); drawCards('enList',`<div class="dx-notice">${escHtml(err.message)}</div>`); $('enPills').innerHTML=''; return; }
+  renderEnquiries();
+}
+function renderEnquiries(){
+  const q=$('enSearch').value.trim().toLowerCase(), n=s=>_enquiries.filter(e=>e.status===s).length;
+  drawPills('enPills','_enTab',_enTab,'renderEnquiries',[['new','⏳ To answer',n('new')],['answered','✅ Answered',n('answered')],['','All',_enquiries.length]]);
+  const list=_enquiries.filter(e=>(!_enTab||e.status===_enTab)&&(!q||[e.message,e.name,e.phone,e.email,e.subject,e.order_ref].some(v=>String(v||'').toLowerCase().includes(q))));
+  if(!list.length){ drawCards('enList',`<div class="dx-card"><div class="dx-ok">${!_enquiries.length?'Nobody has written yet.':_enTab==='new'&&!q?'✅ Everybody has been answered.':'Nothing here.'}</div></div>`); return; }
+  drawCards('enList',list.map(e=>{
+    const id=sid(e.id), product=e.kind==='product', done=e.status==='answered';
+    const about=product?`You asked us for: ${[...e.message].slice(0,200).join('')}`:`You wrote to us about: ${e.subject||'your question'}${e.order_ref?`, order ${e.order_ref}`:''}`;
+    const hello=encodeURIComponent(`Hello ${e.name}, this is PuppyPlace. ${about}\n\n`);
+    return `<div class="dx-card" style="margin-bottom:12px">
+      <div class="dx-card-h"><div>
+        <div class="dx-card-t">${escHtml(e.name)}</div>
+        <div class="dx-card-s">${product?'🔍 Looking for a product':`✉️ ${escHtml(e.subject||'Contact page')}`} · ${escHtml(ago(e.created_at))} · ${escHtml(fmtStamp(e.created_at))}</div>
+      </div><div>${done?'<span class="badge badge-new">✅ Answered</span>':'<span class="badge badge-popular">⏳ To answer</span>'}</div></div>
+      <div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.6;margin:4px 0 8px">${escHtml(e.message)}</div>
+      <div class="dx-card-s" style="overflow-wrap:anywhere;margin-bottom:8px">${[e.order_ref&&'Order '+e.order_ref,e.phone,e.email].filter(Boolean).map(escHtml).join(' · ')}</div>
+      <div class="dx-acts">
+        ${e.phone?`<a class="dx-btn" href="${escA(waLink(e.phone))}?text=${hello}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}
+        ${e.email?`<a class="dx-btn" href="mailto:${escA(e.email)}?subject=${encodeURIComponent('Your message to PuppyPlace')}&amp;body=${hello}">✉️ Email</a>`:''}
+        ${e.phone?`<a class="dx-btn" href="tel:${escA(e.phone)}">📞 Call</a>`:''}
+        <button class="dx-btn" onclick="setEnquiry('${id}','${done?'new':'answered'}')">${done?'↩ Not answered yet':'✅ Mark answered'}</button>
+        <button class="dx-btn" style="color:var(--red)" onclick="deleteEnquiry('${id}')">🗑 Delete</button>
+      </div>
+    </div>`; }).join(''));
+}
+async function setEnquiry(id,status){
+  try{ await adminApi('/api/admin/enquiries',{action:'status',id,status}); }catch(err){ showToast('❌ '+err.message,'error'); return; }
+  const e=_enquiries.find(x=>x.id===id); if(e) e.status=status;
+  showToast(status==='answered'?'✅ Marked answered':'Back under To answer','success'); needEnquiries(); renderEnquiries();
+}
+async function deleteEnquiry(id){
+  if(!confirm('Delete this message for good?')) return;
+  try{ await adminApi('/api/admin/enquiries',{action:'delete',id}); }catch(err){ showToast('❌ '+err.message,'error'); return; }
+  _enquiries=_enquiries.filter(x=>x.id!==id);
+  showToast('Message deleted','success'); needEnquiries(); renderEnquiries();
 }
 
 // ── Blog comments: publish, hide, delete, reply ──

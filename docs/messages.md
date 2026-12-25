@@ -70,3 +70,21 @@ Every page with a wishlist icon (home, shop, pet pages, pet listings, product
 pages) has a message icon next to it that opens `/messages.html`. In a browser
 that has signed in, it shows how many conversations have something new
 (`/api/dm/unread`). Other visitors' browsers never ask, so it costs nothing.
+
+## Messages to PuppyPlace
+
+Two forms write to the store itself: *Find a product* on the home page and the
+form on the Contact page. Both use `pp-enquiry.js`, which sends to
+`POST /api/enquiries`. The Worker saves the message in `shop_enquiries`, sends it
+to the owner on WhatsApp, and it waits in Admin → Messages → To PuppyPlace.
+
+- A page says thank you only once the message is saved. If saving fails, the
+  form stays filled in and a note offers WhatsApp with the message written out.
+- The page makes the message's id and keeps it when it tries again, so nothing
+  is saved twice when an answer gets lost on a bad connection.
+- At most 60 an hour are saved, and the first 10 of an hour come to WhatsApp.
+  After 60 the page offers WhatsApp instead.
+- Only the Worker can read or write the table (names, numbers, email addresses).
+
+Run `supabase/shop_enquiries.sql` once before this goes live. Until then every
+message ends at the WhatsApp note.

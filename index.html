@@ -779,7 +779,7 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
 .find-inp::placeholder { color: #bbb; }
 .find-submit-btn { grid-column: 1/-1; background: var(--orange); color: #fff; border: none; border-radius: 50px; padding: 14px; font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 15px; cursor: pointer; transition: background var(--trans); width: 100%; }
 .find-submit-btn:hover { background: var(--orange-d); }
-.find-success-msg { display: none; text-align: center; padding: 20px 24px; background: rgba(46,204,113,0.08); border-radius: var(--r); color: var(--green); font-weight: 800; font-size: 15px; border: 1px solid rgba(46,204,113,.2); margin-top: 16px; }
+.find-success-msg { display: none; text-align: center; padding: 20px 24px; background: rgba(46,204,113,0.08); border-radius: var(--r); color: #157347; font-weight: 800; font-size: 15px; border: 1px solid rgba(46,204,113,.2); margin-top: 16px; }
 @media (max-width: 768px) {
   .find-form-grid { grid-template-columns: 1fr !important; }
   .find-card { padding: 24px 16px !important; }
@@ -1069,11 +1069,11 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
           <h3>🔍 Didn't find what you're looking for?</h3>
           <p>Tell us what you need and we'll source it for you. We'll get in touch shortly.</p>
           <div class="find-form-grid" id="findFormGrid">
-            <input class="find-inp" id="findName" type="text" placeholder="Your Name"/>
-            <input class="find-inp" id="findEmail" type="email" placeholder="Email Address"/>
-            <input class="find-inp" id="findWhatsapp" type="tel" placeholder="WhatsApp Number"/>
-            <input class="find-inp" id="findProduct" type="text" placeholder="Product you're looking for"/>
-            <button class="find-submit-btn" onclick="submitFindRequest()">Send Request →</button>
+            <input class="find-inp" id="findName" type="text" maxlength="100" placeholder="Your Name"/>
+            <input class="find-inp" id="findEmail" type="email" maxlength="160" placeholder="Email Address"/>
+            <input class="find-inp" id="findWhatsapp" type="tel" maxlength="30" placeholder="WhatsApp Number"/>
+            <input class="find-inp" id="findProduct" type="text" maxlength="300" placeholder="Product you're looking for"/>
+            <button class="find-submit-btn" onclick="submitFindRequest(this)">Send Request →</button>
           </div>
           <div class="find-success-msg" id="findSuccess">🎉 We will get in touch with you shortly!</div>
         </div>
@@ -1355,8 +1355,9 @@ footer { background: #1a1a18; color: rgba(255,255,255,.65); padding: 60px 0 0; }
 <script src="https://js.paystack.co/v1/inline.js"></script>
 <script src="config.js"></script>
 <script src="/pp-order.js"></script>
+<script src="/pp-enquiry.js"></script>
 <script>
-const N8N_WEBHOOK_URL = (window.PPCONFIG && window.PPCONFIG.N8N_WEBHOOK_URL) || ''; // newsletter and "find a product"
+const N8N_WEBHOOK_URL = (window.PPCONFIG && window.PPCONFIG.N8N_WEBHOOK_URL) || ''; // newsletter
 // Card-sized photos: /img/ links take ?w= (see /img in worker.js).
 const ppSize = (u, w) => (typeof u === 'string' && /^(https:\/\/puppyplace\.ng)?\/img\//.test(u) && !u.includes('?')) ? `${u}?w=${w}` : u;
 // Photo links from the database point at Cloudflare's cached copies (/img/) rather
@@ -2368,7 +2369,7 @@ if (!_nlSeen && N8N_WEBHOOK_URL) {
 /* ══════════════════════════════════════════
    FIND PRODUCT FORM
    ══════════════════════════════════════════ */
-function submitFindRequest() {
+async function submitFindRequest(button) {
   const name = document.getElementById('findName').value.trim();
   const email = document.getElementById('findEmail').value.trim();
   const whatsapp = document.getElementById('findWhatsapp').value.trim();
@@ -2387,12 +2388,7 @@ function submitFindRequest() {
     return;
   }
 
-  // Send to n8n webhook (non-blocking, fire-and-forget)
-  fetch(N8N_WEBHOOK_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'product_request', name, email, whatsapp, product, timestamp: new Date().toISOString() }),
-  }).catch(() => {}); // silent fail — form UX is handled locally
+  if (!await ppEnquiry(button, { kind: 'product', name, email, phone: whatsapp, message: product })) return;
 
   // Show success state
   document.getElementById('findFormGrid').style.display = 'none';
