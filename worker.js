@@ -2059,7 +2059,7 @@ async function handleAdminLeads(request, url, env) {
   try { b = await request.json(); } catch { return jsonResp({ error: 'Invalid request' }, 400); }
   if (!(await verifyToken(b?.token, env))) return jsonResp({ error: 'Unauthorized' }, 401);
 
-  const days = Math.min(90, Math.max(1, parseInt(b.days, 10) || 30));
+  const days = Math.min(365, Math.max(1, parseInt(b.days, 10) || 30));
   const since = new Date(Date.now() - days * 864e5).toISOString();
   const base = 'id,pet_id,account_id,kind,created_at';
   const read = (cols) => sbJson(env, `pet_leads?created_at=gte.${since}&select=${cols}&order=created_at.desc&limit=500`);
@@ -5842,22 +5842,22 @@ async function serveSitemap(env) {
 
 /* ── PAGE VIEW STATS ── */
 
+// GET /api/stats?token=&date=YYYY-MM-DD → everybody who visited on one day, midnight to
+// midnight in Lagos (UTC+1, no summer time), like the days on the dashboard
 async function handleStats(request, url, env) {
   if (!env.SUPABASE_URL) return jsonResp({ error: 'Server not configured' }, 503);
 
   const token = url.searchParams.get('token');
   if (!await verifyToken(token, env)) return jsonResp({ error: 'Unauthorized' }, 401);
 
-  const date = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return jsonResp({ error: 'Invalid date' }, 400);
-
-  const next = new Date(date + 'T00:00:00.000Z');
-  next.setUTCDate(next.getUTCDate() + 1);
-  const nextDate = next.toISOString().slice(0, 10);
+  const LAGOS = 36e5;
+  const date = url.searchParams.get('date') || new Date(Date.now() + LAGOS).toISOString().slice(0, 10);
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(`${date}T00:00:00+01:00`) : NaN;
+  if (!Number.isFinite(from)) return jsonResp({ error: 'Invalid date' }, 400);
 
   try {
     const res = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/page_views?viewed_at=gte.${date}T00:00:00.000Z&viewed_at=lt.${nextDate}T00:00:00.000Z&select=path,country,viewed_at,visitor_hash,referrer,duration_seconds&limit=5000&order=viewed_at.asc`,
+      `${env.SUPABASE_URL}/rest/v1/page_views?viewed_at=gte.${new Date(from).toISOString()}&viewed_at=lt.${new Date(from + 864e5).toISOString()}&select=path,country,viewed_at,visitor_hash,referrer,duration_seconds&limit=5000&order=viewed_at.asc`,
       { headers: sbHeaders(env) }
     );
     if (!res.ok) return jsonResp({ error: 'Failed to fetch stats' }, 500);
@@ -5886,7 +5886,7 @@ async function handleStats(request, url, env) {
         referrerMap[ref].visitors.add(row.visitor_hash);
         allVisitors.add(row.visitor_hash);
       }
-      if (row.viewed_at) hours[new Date(row.viewed_at).getUTCHours()]++;
+      if (row.viewed_at) hours[new Date(Date.parse(row.viewed_at) + LAGOS).getUTCHours()]++;
     }
 
     const pages = Object.entries(pageMap)
