@@ -5885,12 +5885,15 @@ a.art-cat{display:inline-block}
 .rel-title{font-size:15px;font-weight:800;line-height:1.4;color:var(--black)}
 .footer{background:#1a1a18;color:rgba(255,255,255,.4);text-align:center;padding:32px 24px;font-size:13px;flex-shrink:0;margin-top:auto}
 .footer a{color:rgba(255,255,255,.6);font-weight:700}.footer a:hover{color:var(--orange)}
+.nav-com{margin:0 12px 0 auto}
+@media(max-width:768px){.nav-com{display:none}} /* phones have it in the bar at the bottom */
 @media(max-width:600px){.nav{padding:0 20px}.art-hero{padding:48px 20px 40px}.art-hero-img{min-height:300px}.art-hero-content{padding:48px 20px 40px}.art-body{padding:32px 20px 0}.related{padding:36px 20px 60px}}
 </style>
 </head>
 <body>
 <nav class="nav">
   <a class="nav-logo" href="/index.html"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
+  <a class="nav-back nav-com" href="/community.html">Community</a>
   <a class="nav-back" href="/blog.html">← All Posts</a>
 </nav>
 ${heroHtml}
@@ -6559,6 +6562,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
   .mob-search-bar{display:block}
   body{padding-bottom:74px}
 }
+@media(max-width:768px){.nav-com{display:none}} /* phones have it in the bar at the bottom */
 @media(max-width:480px){.nav-back{display:none}} /* the line below the search box has the way back to the shop */
 @media(max-width:420px){.nav-icons{gap:5px}.nav-ico{padding:7px 9px}}
 </style>
@@ -6567,6 +6571,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 <nav class="nav">
   <a href="/index.html" class="nav-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
   <div class="nav-icons">
+    <a href="/community.html" class="nav-back nav-com">Community</a>
     <a href="/shop.html" class="nav-back" style="margin-right:4px">← Shop</a>
     <div class="nav-ico" onclick="openWishlist()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" style="vertical-align:middle;display:block"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="nav-badge" id="wBadge">0</span></div>
     <a class="nav-ico" href="/messages.html" data-pp-inbox aria-label="Messages"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" style="vertical-align:middle"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="nav-badge" data-pp-inbox-count style="display:none">0</span></a>

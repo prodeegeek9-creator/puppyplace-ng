@@ -287,6 +287,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
     <nav class="header-nav">
       <a class="nav-a" href="shop.html">🛍️ Shop</a>
       <a class="nav-a" href="pets.html">🐾 Pets</a>
+      <a class="nav-a" href="community.html">💬 Community</a>
       <a class="nav-a" href="blog.html">📖 Blog</a>
       <a class="nav-a on" href="account.html">👤 My Account</a>
     </nav>
@@ -887,7 +888,6 @@ function renderOrders(user){
         <div style="font-size:13px;color:var(--gray);margin-bottom:12px">📍 Delivery address: ${escHtml(o.address||'—')}</div>
         <div class="order-footer">
           <div class="order-total">Total: ${fmt(o.total)}</div>
-          <button class="reorder-btn" onclick="event.stopPropagation()">🔄 Reorder</button>
         </div>
       </div>
     </div>`).join('');
@@ -1128,21 +1128,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     };
     setSession({ id: user.id });
     loadDashboard(user);
-  }
-});
-
-/* ── ACCEPT ORDERS FROM SHOP (called by shop after payment) ── */
-window.addEventListener('storage', e => {
-  if(e.key === 'pp_new_order'){
-    const order = JSON.parse(e.newValue||'null');
-    if(!order) return;
-    const user = getCurrentUser();
-    if(!user) return;
-    user.orders = user.orders || [];
-    user.orders.push(order);
-    user.points = (user.points||0) + Math.floor(order.total / 1000); // 1pt per ₦1000
-    refreshUser(user);
-    localStorage.removeItem('pp_new_order');
   }
 });
 </script>
