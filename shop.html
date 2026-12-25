@@ -92,6 +92,7 @@ img{max-width:100%;height:auto;display:block;}
 .drawer-overlay.open{display:block;}
 .drawer{position:fixed;top:0;bottom:0;width:440px;max-width:100vw;background:var(--white);z-index:501;display:flex;flex-direction:column;box-shadow:-10px 0 30px rgba(0,0,0,.1);right:-100%;transition:right .3s cubic-bezier(0.4,0,0.2,1);}
 .drawer.open{right:0;}
+.drawer:not(.open){box-shadow:none;} /* closed, its shadow fell on the edge of the page */
 .mob-nav{position:fixed;top:0;bottom:0;width:300px;max-width:100vw;background:var(--white);z-index:501;display:flex;flex-direction:column;left:-100%;transition:left .3s cubic-bezier(0.4,0,0.2,1);overflow-y:auto;}
 .mob-nav.open{left:0;}
 .drawer-header{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border);flex-shrink:0;}
@@ -259,6 +260,8 @@ footer{background:#1a1a18;color:rgba(255,255,255,.65);padding:60px 0 0;margin-to
 .pv-opt{border:1.5px solid var(--border);border-radius:50px;padding:6px 14px;font-size:13px;font-weight:700;cursor:pointer;transition:all var(--trans);background:var(--white);}
 .pv-opt:hover{border-color:var(--orange);color:var(--orange);}
 .pv-opt.selected{border-color:var(--orange);background:var(--orange);color:#fff;}
+.pv-price{display:block;font-size:10px;font-weight:800;color:var(--orange);margin-top:2px;}
+.pv-opt.selected .pv-price{color:#fff;}
 .pv-group-err{outline:2px solid #e74c3c;border-radius:8px;padding:6px;animation:pvShake .35s;}
 @keyframes pvShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .pv-opt.color-swatch{width:32px;height:32px;padding:0;border-radius:50%;position:relative;}
@@ -1192,7 +1195,7 @@ function openModal(id) {
     const label = g.type==='Other'?(g.customLabel||'Option'):g.type;
     const opts = (g.values||[]).map((v,vi) => {
       const vp = g.prices && g.prices[vi]!=null ? g.prices[vi] : null;
-      const priceTag = vp ? `<span style="display:block;font-size:10px;font-weight:800;color:var(--orange);margin-top:2px;">${fmt(vp)}</span>` : '';
+      const priceTag = vp ? `<span class="pv-price">${fmt(vp)}</span>` : '';
       return `<button class="pv-opt" data-v="${escHtml(v)}" data-vprice="${vp!=null?vp:''}" onclick="this.closest('.pv-options').querySelectorAll('.pv-opt').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');updateModalPrice(${p.p})">${escHtml(v)}${priceTag}</button>`;
     }).join('');
     return `<div class="pv-group"><div class="pv-label">${label}</div><div class="pv-options">${opts}</div></div>`;

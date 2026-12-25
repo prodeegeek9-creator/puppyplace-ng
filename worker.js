@@ -6405,6 +6405,7 @@ a.nav-ico{text-decoration:none}
 .overlay.open{display:block}
 .drawer{position:fixed;top:0;bottom:0;width:420px;max-width:100vw;background:#fff;z-index:501;display:flex;flex-direction:column;box-shadow:-10px 0 30px rgba(0,0,0,.1);right:-100%;transition:right .3s cubic-bezier(0.4,0,0.2,1)}
 .drawer.open{right:0}
+.drawer:not(.open){box-shadow:none} /* closed, its shadow fell on the edge of the page */
 .drawer-hd{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border);flex-shrink:0}
 .drawer-title{font-size:18px;font-weight:900;display:flex;align-items:center;gap:12px}
 .drawer-cnt{background:var(--orange);color:#fff;font-size:12px;font-weight:800;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center}
@@ -6416,7 +6417,7 @@ a.nav-ico{text-decoration:none}
 /* CHECKOUT MODAL */
 .co-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:600;display:none;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)}
 .co-bg.open{display:flex}
-.co-modal{background:#fff;border-radius:var(--r);width:100%;max-width:560px;max-height:min(92vh,100%);overflow-y:auto;animation:popUp .25s ease;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.1)}
+.co-modal{background:#fff;border-radius:var(--r);width:100%;max-width:560px;max-height:min(92vh,100%);overflow-y:auto;animation:coUp .25s ease;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.1)}
 .co-hd{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border);flex-shrink:0}
 .co-hd-title{font-size:18px;font-weight:900}
 .co-close{background:var(--light);border:none;border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:16px}
@@ -6513,6 +6514,7 @@ a.nav-ico{text-decoration:none}
 .breadcrumb a:hover{text-decoration:underline}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1a1a18;color:#fff;border-radius:50px;padding:12px 28px;font-size:13px;font-weight:800;z-index:9999;animation:popUp .3s ease;white-space:nowrap}
 @keyframes popUp{from{opacity:0;transform:translateX(-50%) translateY(16px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+@keyframes coUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;margin-top:60px;text-align:center}
 .footer-logo{font-size:20px;font-weight:900;color:#fff;margin-bottom:8px}.footer-logo span{color:var(--orange)}
 .footer-links{display:flex;justify-content:center;gap:24px;flex-wrap:wrap;margin-bottom:20px}
