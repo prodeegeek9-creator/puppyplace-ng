@@ -88,7 +88,6 @@ Still to do before submitting:
 - **Blocking in Messages**: a chat can be reported, but the person can't be
   blocked as in the community. Apple asks for both where people write to each
   other.
-- **Icons**: see below.
 
 App ids: `ng.puppyplace.pets` (Android package and iOS bundle id). Change them
 in `app.json` before the first store build if you want different ones. They
@@ -96,7 +95,10 @@ can't be changed after publishing.
 
 ## Icons
 
-`assets/images/` has a placeholder orange paw icon and splash. Replace
-`icon.png` (1024×1024), `android-icon-foreground.png` (paw/logo on transparent,
-inside the middle 66%), `android-icon-background.png` and `splash-icon.png` with
-the PuppyPlace logo before publishing.
+Everything in `assets/images/` comes from the real logo, the site's icon file in
+Supabase storage (`SITE_ICON` in `worker.js`), on white: `icon.png` (1024×1024,
+no transparency, as Apple wants), `android-icon-foreground.png` and
+`android-icon-monochrome.png` (inside the middle 66%, which every Android shape
+shows), `splash-icon.png` (on white, set in `app.json`), `favicon.png`, and
+`logo-round.png`, the circle on the team's community posts (the same file as
+`images/logo-round.png` on the website). If the logo changes, change them all.

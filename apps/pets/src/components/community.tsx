@@ -30,9 +30,7 @@ export function Avatar({ who, size = 38 }: { who: { name: string | null; team: b
   const [bg, fg] = TINTS[who.tint ?? 0] ?? TINTS[0];
   const round = { width: size, height: size, borderRadius: size / 2 };
   return who.team ? (
-    <View style={[s.center, round, { backgroundColor: t.brand }]}>
-      <Ionicons name="paw" size={size * 0.52} color="#fff" />
-    </View>
+    <Image source={require('@/assets/images/logo-round.png')} style={[round, { borderWidth: 1, borderColor: t.border }]} />
   ) : (
     <View style={[s.center, round, { backgroundColor: bg }]}>
       <Text style={{ color: fg, fontSize: size * 0.42, fontWeight: '800' }}>{(who.name || '?').slice(0, 1).toUpperCase()}</Text>
