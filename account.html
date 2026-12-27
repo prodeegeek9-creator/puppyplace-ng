@@ -277,7 +277,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
 </head>
 <body>
 
-<div class="topbar">🚚 Free delivery in Lagos on orders above <strong>₦10,000</strong> &nbsp;·&nbsp; Code <strong>PUPPY15</strong> = 15% off first order</div>
+<div class="topbar">🚚 Free delivery in Lagos on orders above <strong>₦10,000</strong></div>
 
 <header class="site-header">
   <div class="header-inner">
@@ -596,13 +596,10 @@ function refreshUser(u){
   setSession({id: u.id});
 }
 
-/* ── DEFAULT COUPONS for new members ── */
-function defaultCoupons(){
-  return [
-    {code:'WELCOME10', desc:'10% off your first order', type:'Welcome Offer', expiry:'31 Dec 2025', used:false},
-    {code:'PUPPY15',   desc:'₦1,500 off orders above ₦10,000', type:'Promo Code', expiry:'30 Jun 2025', used:false},
-    {code:'FREESHIP',  desc:'Free delivery anywhere in Lagos', type:'Free Delivery', expiry:'31 Aug 2025', used:false},
-  ];
+/* ── COUPONS ── one past its last day is never shown or counted, even if this browser still has it saved */
+function runningCoupons(user){
+  const today = new Date().setHours(0,0,0,0);
+  return (user.coupons || []).filter(c => new Date(c.expiry) >= today);
 }
 
 /* ── AUTH TABS ── */
@@ -672,7 +669,6 @@ async function doLogin(){
     points: 0,
     orders: [],
     addresses: [],
-    coupons: defaultCoupons(),
   };
   setSession({ id: user.id });
   loadDashboard(user);
@@ -719,7 +715,6 @@ async function doRegister(){
     addresses: [],
     wishlist: [],
     orders: [],
-    coupons: defaultCoupons(),
   };
   setSession({ id: user.id });
   showToast('🎉 Welcome to PuppyPlace! You earned 50 welcome points','ok');
@@ -776,7 +771,7 @@ function verifyOTP(){
     user = {
       id:genId(), name:'PuppyPlace Member', email:'', phone:otpPhone, pass:'',
       joined:new Date().toISOString(), points:50,
-      addresses:[], wishlist:[], orders:[], coupons:defaultCoupons(),
+      addresses:[], wishlist:[], orders:[],
     };
     users.push(user);
     saveUsers(users);
@@ -835,7 +830,7 @@ async function loadDashboard(user){
   // Stats
   document.getElementById('statOrders').textContent  = user.orders.length;
   document.getElementById('statPoints').textContent  = pts;
-  document.getElementById('statCoupons').textContent = (user.coupons||[]).filter(c=>!c.used).length;
+  document.getElementById('statCoupons').textContent = runningCoupons(user).filter(c=>!c.used).length;
   document.getElementById('statWishlist').textContent= (user.wishlist||[]).length;
 
   // Pre-fill profile
@@ -910,10 +905,10 @@ function renderDiscounts(user){
   document.getElementById('pointsNext').textContent = pts >= 1000 ? 'You\'ve reached Platinum! 🎉' : `${nextTier - pts} points to next tier`;
   document.getElementById('pointsTierLabel').textContent = pts >= 1000 ? '💎 Platinum Member' : pts >= 500 ? '🥇 Gold → 💎 Platinum at 1000pts' : pts >= 200 ? '🥈 Silver → 🥇 Gold at 500pts' : '🐾 Standard → 🥈 Silver at 200pts';
 
-  const coupons = user.coupons || [];
+  const coupons = runningCoupons(user);
   const emojiMap = {Welcome:'🎁',Promo:'🏷️',Free:'🚚',Birthday:'🎂',Loyalty:'⭐'};
   document.getElementById('discountGrid').innerHTML = coupons.length === 0
-    ? `<div class="empty-state"><div class="empty-ico">🏷️</div><div class="empty-msg">No coupons yet</div><div class="empty-sub">Coupons &amp; deals will appear here</div></div>`
+    ? `<div class="empty-state" style="grid-column:1/-1"><div class="empty-ico">🏷️</div><div class="empty-msg">No coupons yet</div><div class="empty-sub">Coupons &amp; deals will appear here</div></div>`
     : coupons.map((c,i) => {
         const ico = Object.entries(emojiMap).find(([k])=>c.type.includes(k))?.[1]||'🏷️';
         return `<div class="coupon${c.used?' used':''}" data-emoji="${escHtml(ico)}" data-coupon-index="${i}">
@@ -1124,7 +1119,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       points:    0,
       orders:    [],
       addresses: [],
-      coupons:   defaultCoupons(),
     };
     setSession({ id: user.id });
     loadDashboard(user);
