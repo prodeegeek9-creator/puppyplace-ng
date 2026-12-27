@@ -1,9 +1,9 @@
-name: Blog
+name: Blog and SEO
 on:
   push:
-    paths: ['content/**', 'scripts/**']
+    paths: ['content/**', 'scripts/**', '**.js', '**.html', 'robots.txt', 'llms.txt']
   pull_request:
-    paths: ['content/**', 'scripts/**']
+    paths: ['content/**', 'scripts/**', '**.js', '**.html', 'robots.txt', 'llms.txt']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,3 +13,5 @@ jobs:
         with: { node-version: 22 }
       - name: Post files build
         run: node scripts/build-blog.mjs
+      - name: What search engines see
+        run: node scripts/seo-test.mjs

@@ -24,6 +24,7 @@
 <link rel="preload" as="image" href="/images/pets-hero-puppy.jpg"/>
 <link rel="modulepreload" href="/pet-cards.js"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -196,6 +197,15 @@ svg{flex-shrink:0}
 .seo-links a{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text);background:var(--light);border:1px solid var(--border);border-radius:50px;padding:7px 14px;transition:all var(--trans)}
 .seo-links a:hover{border-color:var(--orange);color:var(--orange)}
 .seo-links a span{color:var(--gray);font-weight:500}
+.crumbs{font-size:13px;color:var(--gray);padding-top:16px}
+.crumbs a:hover{color:var(--orange)}
+.price-table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:8px}
+.price-table th,.price-table td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--border);font-weight:500}
+.price-table thead th{font-size:12px;font-weight:700;color:var(--gray)}
+.price-table tbody a{color:var(--orange);font-weight:600}
+.seo-card p.price-note{font-size:12.5px;color:var(--gray)}
+.seo-guides{padding-left:18px;font-size:14px;line-height:1.8}
+.seo-guides a{color:var(--orange);font-weight:600}
 .faq{grid-column:1/-1}
 /* Breed guide on breed pages */
 .breed-guide{background:#fff;border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:28px 30px;margin:-30px 0 24px;scroll-margin-top:84px}
@@ -370,6 +380,7 @@ svg{flex-shrink:0}
 </header>
 
 <div class="wrap">
+{{CRUMBS}}
   <div class="toolbar">
     <nav class="pills" id="pills" aria-label="Pet types">
 {{PILLS}}

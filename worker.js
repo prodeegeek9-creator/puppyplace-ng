@@ -87,6 +87,7 @@ export default {
     if (url.pathname === '/feeds/meta-shop.csv' && (request.method === 'GET' || request.method === 'HEAD')) return handleMetaShopFeed(env);
     if (url.pathname === '/pp-pixel.js' && request.method === 'GET') return handlePixelScript(env);
     if (url.pathname.startsWith('/img/') && (request.method === 'GET' || request.method === 'HEAD')) return handleImage(request, url, env, ctx);
+    if (url.pathname.startsWith('/blog-img/') && (request.method === 'GET' || request.method === 'HEAD')) return handleBlogImage(request, url, env, ctx);
     if (url.pathname === '/api/admin/data' && request.method === 'POST') return handleAdminData(request, env);
     if (url.pathname === '/api/admin/shrink-photos' && request.method === 'POST') return handleAdminShrink(request, env);
     if (url.pathname === '/api/admin/watermark-photos' && request.method === 'POST') return handleAdminWatermark(request, env, ctx);
@@ -216,9 +217,11 @@ export default {
       return servePetsPage(petsPage, env);
     }
 
-    const petMatch = url.pathname.match(/^\/pets\/([^/]+?)(?:\.html)?$/);
+    const petMatch = url.pathname.match(/^\/pets\/([^/]+?)(\.html)?(\/)?$/);
     if (petMatch) {
-      return servePetPage(decodeURIComponent(petMatch[1]), env);
+      // One address per listing: /pets/<slug>
+      if (petMatch[2] || petMatch[3]) return Response.redirect(`https://puppyplace.ng/pets/${petMatch[1]}${url.search}`, 301);
+      return servePetPage(safeDecode(petMatch[1]), env);
     }
 
     if (url.pathname === '/blog.html') {
@@ -235,30 +238,34 @@ export default {
       return serveBlogIndex(url, env, cat);
     }
 
-    const postMatch = url.pathname.match(/^\/posts\/([^/]+?)(?:\.html)?$/);
+    const postMatch = url.pathname.match(/^\/posts\/([^/]+?)(\.html)?$/);
     if (postMatch) {
-      let slug;
-      try { slug = decodeURIComponent(postMatch[1]); } catch { slug = postMatch[1]; }
-      return servePost(slug, env);
+      const res = await servePost(safeDecode(postMatch[1]), env);
+      // The address without .html goes to the canonical one, once the post is known to exist
+      if (!postMatch[2] && res.status === 200) return Response.redirect(`https://puppyplace.ng/posts/${postMatch[1]}.html${url.search}`, 301);
+      return res;
     }
 
-    const productMatch = url.pathname.match(/^\/product\/(.+?)(?:\.html)?$/);
+    const productMatch = url.pathname.match(/^\/product\/(.+?)(\.html)?$/);
     if (productMatch) {
-      return serveProduct(decodeURIComponent(productMatch[1]), env);
+      const res = await serveProduct(safeDecode(productMatch[1]), env);
+      if (!productMatch[2] && res.status === 200) return Response.redirect(`https://puppyplace.ng/product/${productMatch[1]}.html${url.search}`, 301);
+      return res;
     }
 
     if (url.pathname === '/favicon.ico') {
       return new Response(null, { status: 204 });
     }
 
+    // The home page has one address, "/". (wrangler.jsonc sends /index.html here
+    // instead of straight to the file.)
+    if (url.pathname === '/index.html') return Response.redirect(`https://puppyplace.ng/${url.search}`, 301);
+    if (url.pathname === '/' && (request.method === 'GET' || request.method === 'HEAD')) return serveHome(url, env);
+
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;
     // html_handling is "none", so .html pages are served as-is (matching the
-    // canonical links and sitemap); the home page and old extensionless
-    // addresses are handled here
-    if (url.pathname === '/') {
-      return env.ASSETS.fetch(new Request(new URL('/index.html', url.origin), request));
-    }
+    // canonical links and sitemap); old extensionless addresses are handled here
     const bare = url.pathname.replace(/\/+$/, '');
     if (bare === '/index') return Response.redirect('https://puppyplace.ng/', 301);
     if (/^\/[a-z0-9-]+$/i.test(bare)) {
@@ -269,6 +276,11 @@ export default {
     return notFound(url, env);
   },
 };
+
+// A path segment decoded, or as it came when it is not valid (%E0%A4%A is a 404, not a crash)
+function safeDecode(v) {
+  try { return decodeURIComponent(v); } catch { return v; }
+}
 
 async function notFound(url, env) {
   const page = await env.ASSETS.fetch(new Request(new URL('/404.html', url.origin)));
@@ -3058,6 +3070,42 @@ async function handleImage(request, url, env, ctx) {
   return request.method === 'HEAD' ? new Response(null, { headers: res.headers }) : res;
 }
 
+// Blog photos (files in images/blog/) resized the same way: /blog-img/<file>?w=.
+// The original file is the fallback, so a photo always shows.
+const blogImg = (u, w) => (/^\/images\/blog\/[^?#]+\.(?:jpe?g|png|webp)$/i.test(String(u || '')) ? `${String(u).replace('/images/blog/', '/blog-img/')}?w=${w}` : u);
+
+async function handleBlogImage(request, url, env, ctx) {
+  const file = url.pathname.slice('/blog-img/'.length);
+  if (!/^[\w.%-]+\.(?:jpe?g|png|webp)$/i.test(file)) return new Response('Not found', { status: 404 });
+  const asked = Number(url.searchParams.get('w'));
+  const width = IMG_WIDTHS.includes(asked) ? asked : IMG_DEFAULT_WIDTH;
+  const webp = /image\/webp/.test(request.headers.get('Accept') || '');
+  const key = new Request(`https://puppyplace.ng/blog-img/${file}?v=${webp ? `w${width}.webp` : 'original'}`);
+  const hit = await caches.default.match(key);
+  if (hit) return request.method === 'HEAD' ? new Response(null, { headers: hit.headers }) : hit;
+  let up = null;
+  if (webp) {
+    try {
+      const r = await fetch(`https://wsrv.nl/?url=${encodeURIComponent(`https://puppyplace.ng/images/blog/${file}`)}&w=${width}&we&q=78&output=webp`, { signal: AbortSignal.timeout(8000) });
+      if (r.ok && /^image\//.test(r.headers.get('Content-Type') || '')) up = r;
+    } catch { /* the original, below */ }
+  }
+  const resized = Boolean(up);
+  if (!up) up = await env.ASSETS.fetch(new Request(new URL(`/images/blog/${file}`, url.origin)));
+  if (!up.ok) return new Response('Not found', { status: 404 });
+  const res = new Response(up.body, {
+    headers: {
+      'Content-Type': up.headers.get('Content-Type') || 'image/jpeg',
+      // An original sent because the resizing failed is kept a day, then tried again
+      'Cache-Control': `public, max-age=${webp && !resized ? 86400 : IMG_CACHE_SECONDS}`,
+      'Vary': 'Accept',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+  ctx.waitUntil(caches.default.put(key, res.clone()));
+  return request.method === 'HEAD' ? new Response(null, { headers: res.headers }) : res;
+}
+
 /* ── SMALLER STORED PHOTOS ──────────────────────────────────────────────
  * Photos are kept at most STORE_WIDTH wide: new ones are shrunk right after
  * they are saved, and Admin → Settings → "Shrink stored photos" does the ones
@@ -4147,20 +4195,22 @@ const PET_KINDS = [
 const ALL_PETS_KIND = { key: 'pets', type: null, label: 'All', title: 'Pets', one: 'pet', many: 'pets', emoji: '🐾' };
 
 // A listing's location is free text ("Opic estate, Lagos"); the first city whose
-// words appear in it is where the listing is filed
+// words appear in it is where the listing is filed. A state's name is only a
+// word for its city where that is safe: "Warri, Delta" is not in Asaba, and
+// "Ogbomosho, Oyo" is not in Ibadan.
 const PET_CITIES = [
-  ['lagos', 'Lagos', 'lagos|lekki|ikeja|ajah|yaba|surulere|ikorodu|ikoyi|victoria island|festac|gbagada|magodo|ogba|agege|alimosho|isolo|oshodi|egbeda|ipaja|sangotedo|ojodu|ketu|ilupeju|ojo|badagry|epe'],
+  ['lagos', 'Lagos', 'lagos|lekki|ikeja|ajah|yaba|surulere|ikorodu|ikoyi|victoria island|festac|gbagada|magodo|ogba|agege|alimosho|isolo|oshodi|egbeda|ipaja|sangotedo|ojodu|ketu|ilupeju|ojo|badagry|epe|apapa|mushin|ikotun|ojota|ibeju|ajegunle|abule ?egba|alausa'],
   ['abuja', 'Abuja', 'abuja|fct|gwarinpa|wuse|maitama|garki|lugbe|kubwa|asokoro|jabi|lokogoma|katampe|life camp'],
   ['port-harcourt', 'Port Harcourt', 'port ?harcourt|ph|rivers'],
-  ['ibadan', 'Ibadan', 'ibadan|oyo'],
-  ['ogun', 'Ogun', 'ogun|abeokuta|ota|sango|mowe|ibafo|ijebu|sagamu|shagamu|arepo'],
+  ['ibadan', 'Ibadan', 'ibadan'],
+  ['ogun', 'Ogun', 'ogun|abeokuta|ota|sango|mowe|ibafo|ijebu|sagamu|shagamu|arepo|magboro|ifo'],
   ['benin-city', 'Benin City', 'benin|edo'],
   ['enugu', 'Enugu', 'enugu|nsukka'],
   ['owerri', 'Owerri', 'owerri|imo'],
   ['uyo', 'Uyo', 'uyo|akwa ibom'],
   ['calabar', 'Calabar', 'calabar|cross river'],
   ['warri', 'Warri', 'warri|effurun'],
-  ['asaba', 'Asaba', 'asaba|delta'],
+  ['asaba', 'Asaba', 'asaba'],
   ['anambra', 'Anambra', 'anambra|onitsha|awka|nnewi'],
   ['abia', 'Abia', 'abia|aba|umuahia'],
   ['kano', 'Kano', 'kano'],
@@ -4191,7 +4241,7 @@ const PET_BREEDS = [
   ['american-bully', 'American Bully', 'Dog', 'american bull(?:y|ies)|(?:xl|pocket|exotic|standard) bull(?:y|ies)|bull(?:y|ies)(?: xl)?'],
   ['pit-bull', 'Pit Bull', 'Dog', 'pit ?bulls?|apbt'],
   ['english-bulldog', 'English Bulldog', 'Dog', '(?<!american )(?:english |british )?bull ?dogs?'],
-  ['german-shepherd', 'German Shepherd', 'Dog', 'german sh[ea]pp?h?[ae]rds?|gsd|alsatians?'],
+  ['german-shepherd', 'German Shepherd', 'Dog', 'german[yi]? sh[ea]r?pp?h?[ae]rds?|gsd|alsatians?'],
   ['central-asian-shepherd', 'Central Asian Shepherd', 'Dog', 'central asians?(?: shepherds?| ovcharkas?)?|alabais?'],
   ['kangal', 'Kangal', 'Dog', 'kangals?|anatolian(?: shepherds?)?'],
   ['caucasian-shepherd', 'Caucasian Shepherd', 'Dog', 'caucasians?(?: shepherds?| ovcharkas?)?|ovcharkas?'],
@@ -4200,10 +4250,10 @@ const PET_BREEDS = [
   ['doberman', 'Doberman', 'Dog', 'dobb?ermann?s?(?: pinschers?)?|dobies?'],
   ['cane-corso', 'Cane Corso', 'Dog', 'cane ?corsos?|corsos?'],
   ['great-dane', 'Great Dane', 'Dog', 'great danes?'],
-  ['lhasa-apso', 'Lhasa Apso', 'Dog', 'lh?asa(?: apsos?)?'],
+  ['lhasa-apso', 'Lhasa Apso', 'Dog', 'l*h?asa(?: a[ps]+os?)?'],
   ['shih-tzu', 'Shih Tzu', 'Dog', 'shih? ?tzus?|shitzus?|shihtzus?'],
   ['maltese', 'Maltese', 'Dog', 'maltese'],
-  ['chihuahua', 'Chihuahua', 'Dog', 'chihuahuas?|chiwawas?'],
+  ['chihuahua', 'Chihuahua', 'Dog', 'chihuahuas?|[cs]hi(?:hua|wa)was?'],
   ['pomsky', 'Pomsky', 'Dog', 'pomsk(?:y|ies)'],
   ['pomeranian', 'Pomeranian', 'Dog', 'pomeranians?|poms?'],
   ['yorkshire-terrier', 'Yorkshire Terrier', 'Dog', 'yorkshires?(?: terriers?)?|yorkies?'],
@@ -4311,6 +4361,33 @@ function petsPagePath(kind, city, adoption, breed = null) {
 
 // Which listings page an address asks for: { kind, city, adoption }, a redirect, or null
 function matchPetsPage(pathname) {
+  const page = matchPetsPath(pathname);
+  if (page && !page.notFound) return page;
+  const to = petsPageAlias(pathname);
+  return to ? { redirect: to } : page;
+}
+
+// Other ways of writing a listings page's address, sent to the one it has:
+// /dogs-for-sale-in-lagos/, /puppies-for-sale-in-lagos, /dogs-for-sale-in-nigeria,
+// /lhasa-apso-puppies-for-sale-in-lagos/. Null when no such page exists.
+const KIND_WORDS = { dog: 'dogs', puppy: 'dogs', puppies: 'dogs', cat: 'cats', kitten: 'cats', kittens: 'cats', bird: 'birds', rabbit: 'rabbits', pet: 'pets' };
+function petsPageAlias(pathname) {
+  const path = pathname.toLowerCase();
+  if (/^\/pets(?:-for-sale)?(?:\.html)?\/*$/.test(path)) return '/pets.html';
+  if (/^\/(?:pets|dogs|puppies)-for-adoption(?:-in-nigeria)?(?:\.html)?\/*$/.test(path)) return '/pets-for-adoption.html';
+  const m = path.match(/^\/([a-z-]+?)-for-sale(?:-in-([a-z-]+?))?(?:\.html)?\/*$/);
+  if (!m) return null;
+  const city = m[2] && m[2] !== 'nigeria' ? PET_CITIES.find(c => c.slug === m[2]) : null;
+  if (m[2] && m[2] !== 'nigeria' && !city) return null;
+  const key = KIND_WORDS[m[1]] || m[1];
+  const kind = key === 'pets' ? ALL_PETS_KIND : PET_KINDS.find(k => k.key === key);
+  if (kind) return petsPagePath(kind, city, false);
+  const base = m[1].replace(/-(?:pupp(?:y|ies)|dogs?|kittens?|cats?|birds?|rabbits?|fish)$/, '');
+  const breed = PET_BREEDS.find(b => b.slug === m[1] || b.slug === base) || PET_BREEDS.find(b => b.slug.replace(/-(?:cat|rabbit|fish|parrot)$/, '') === base);
+  return breed ? petsPagePath(null, city, false, breed) : null;
+}
+
+function matchPetsPath(pathname) {
   if (pathname === '/pets.html') return { kind: ALL_PETS_KIND, city: null, adoption: false };
   if (pathname === '/pets' || pathname === '/pets/' || pathname === '/pets-for-sale' || pathname === '/pets-for-sale.html') return { redirect: '/pets.html' };
   if (pathname === '/pets-for-adoption.html') return { kind: ALL_PETS_KIND, city: null, adoption: true };
@@ -4420,6 +4497,117 @@ function guideParas(summary) {
   }).join('');
 }
 
+// "Affordable" on the listings pages: at or under this, in naira
+const AFFORDABLE = 100000;
+
+// Asking prices by breed (or, on a breed's own page, by city), from the
+// listings available now. Only groups with two or more prices, and only a table
+// with two or more groups. Null when there is not enough to compare.
+function priceTable(available, breed, city) {
+  if (breed && city) return null;
+  const groups = new Map();
+  for (const p of available) {
+    if (p.listing_type === 'adoption' || !(p.price > 0)) continue;
+    const g = breed ? petCityOf(p) : petBreedOf(p);
+    if (!g) continue;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(p);
+  }
+  const rows = [...groups].filter(([, l]) => l.length >= 2).sort((a, b) => b[1].length - a[1].length).slice(0, 12).map(([g, l]) => {
+    const s = petPriceStats(l);
+    const kind = PET_KINDS.find(k => k.type === l[0].type);
+    // A breed's page in this city only where it has enough listings to be one
+    const href = breed ? petsPagePath(kind, g, false, breed) : petsPagePath(kind, city, false, g);
+    return { name: g.name, n: l.length, min: s.min, max: s.max, href };
+  });
+  if (rows.length < 2) return null;
+  const place = city ? city.name : 'Nigeria';
+  return breed
+    ? { title: `${breed.name} prices by location`, by: 'Location', rows }
+    : { title: `Prices by breed in ${place}`, by: 'Breed', rows };
+}
+
+// The size a breed's guide starts with: "Toy" and "Small" go together
+const sizeGroup = b => {
+  const w = (/^\w+/.exec(BREED_GUIDES[b.slug]?.facts?.size || '') || [''])[0].toLowerCase();
+  return w === 'toy' ? 'small' : w;
+};
+// Breeds with a guide, of the same kind of pet and about the same size
+function similarBreeds(breed, n = 8) {
+  const size = sizeGroup(breed);
+  if (!size) return [];
+  const same = PET_BREEDS.filter(b => b !== breed && b.type === breed.type && sizeGroup(b) === size);
+  // Start after this breed, so the pages do not all link to the same first few
+  const at = PET_BREEDS.indexOf(breed);
+  return [...same.filter(b => PET_BREEDS.indexOf(b) > at), ...same.filter(b => PET_BREEDS.indexOf(b) < at)].slice(0, n);
+}
+function similarTitle(breed) {
+  const word = breed.type === 'Dog' ? 'dog breeds' : breed.type === 'Cat' ? 'cat breeds' : PET_KINDS.find(k => k.type === breed.type).many;
+  return `Similar ${sizeGroup(breed)} ${word}`;
+}
+
+// Blog posts for somebody about to buy: those that name the breed, then the
+// general ones for that kind of pet. Only posts that are live.
+const BUYING_POSTS = {
+  Dog: ['how-to-buy-a-healthy-puppy-in-nigeria', 'how-to-identify-a-genuine-dog-breeder-nigeria', 'how-much-does-a-dog-cost-in-nigeria', 'puppy-vaccination-schedule-nigeria', 'where-to-buy-puppies-in-lagos', 'best-small-dog-breeds-for-nigerian-homes', 'how-to-care-for-a-new-puppy-in-nigeria', 'which-dog-is-best-for-security-in-nigeria-expert-guide'],
+  Cat: ['where-to-buy-a-cat-in-nigeria', 'cost-of-owning-and-taking-care-of-a-cat-in-nigeria', 'guide-to-the-3-3-3-rule-for-adopting-a-new-cat', 'how-to-get-your-cat-litter-trained'],
+};
+// The breed a post is about: one named in its title
+function postBreed(post) {
+  const t = ` ${String(post.title || '').toLowerCase()} `;
+  return PET_BREEDS.find(b => (b.type === 'Dog' || b.type === 'Cat') && new RegExp(`\\b${b.name.toLowerCase()}s?\\b`).test(t)) || null;
+}
+function guidePosts({ breed = null, type = null }, n = 5) {
+  const posts = getAllPosts();
+  const own = breed ? posts.filter(p => postBreed(p) === breed).slice(0, 3) : [];
+  const general = (BUYING_POSTS[type || 'Dog'] || []).map(s => posts.find(p => p.slug === s)).filter(Boolean);
+  return [...new Set([...own, ...general])].slice(0, n);
+}
+
+// Listings like this one that are still available, nearest first: same breed
+// and city, same breed, then the same kind of pet in the same city, then any.
+function similarPets(p, pets, n = 4) {
+  const breed = petBreedOf(p), city = petCityOf(p), kind = petKindOf(p);
+  const score = x => (breed && petBreedOf(x) === breed ? 4 : 0) + (city && petCityOf(x) === city ? 2 : 0) + (petKindOf(x) === kind ? 1 : 0);
+  return pets.filter(x => x.slug && x.slug !== p.slug && !x.sold_at && petKindOf(x) === kind)
+    .map((x, i) => ({ x, i, s: score(x) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, n).map(o => o.x);
+}
+
+// Small listing cards, for the pet, "not found", blog post and home pages
+const sizedPhoto = (u, w) => {
+  const s = viaCdn(u || '');
+  return /^(?:https:\/\/puppyplace\.ng)?\/img\//.test(s) && !s.includes('?') ? `${s}?w=${w}` : s;
+};
+function miniPetCards(pets) {
+  return `<div class="mini-pets">${pets.map(p => {
+    const img = p.image_url || (p.image_urls && p.image_urls[0]);
+    const name = petDisplayBreed(p);
+    const price = p.listing_type === 'adoption' ? 'Free to adopt' : p.price > 0 ? naira(p.price) : 'Price on request';
+    return `<a class="mini-pet" href="/pets/${encodeURIComponent(p.slug)}">${img ? `<img src="${esc(sizedPhoto(img, 400))}" alt="${esc(`${name} ${p.listing_type === 'adoption' ? 'for adoption' : 'for sale'}${p.location ? ` in ${p.location}` : ''}`)}" width="400" height="400" loading="lazy" decoding="async"/>` : '<span class="mini-ph">🐾</span>'}<span class="mini-b"><b>${esc(name)}</b><span>${esc([p.age, p.location].filter(Boolean).join(' · '))}</span><strong>${price}</strong></span></a>`;
+  }).join('')}</div>`;
+}
+const MINI_PETS_CSS = `.mini-pets{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.mini-pet{background:#fff;border:1px solid #e8eaee;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;text-align:left;color:#1d1d1b;text-decoration:none}
+.mini-pet:hover{border-color:#ed6436}
+.mini-pet img,.mini-ph{width:100%;height:auto;aspect-ratio:1;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:48px;background:#f1f2f4}
+@media(max-width:600px){.mini-pets{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+.mini-b{display:flex;flex-direction:column;gap:3px;padding:10px 12px 12px;font-size:13px;line-height:1.4}
+.mini-b b{font-size:14px}.mini-b span{color:#6b6f7a}.mini-b strong{color:#ed6436;font-size:15px}`;
+
+// The breed as headings and titles write it. A seller's own spelling
+// ("Llhasa apso", "Cane Corso puppies 🐶") gives way to the breed's name, but a
+// cross stays as the seller described it.
+function petDisplayBreed(p) {
+  const own = String(p.breed || '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim();
+  const known = petBreedOf(p);
+  const crossed = /\b(?:mix(?:ed)?|cross(?:ed|breed)?|half|and|nd|x)\b|[&/+]/i.test(own);
+  if (known && !crossed) return known.name;
+  if (/^(?:mixed|mix|cross(?:breed)?|mixed \(crossbreed\))$/i.test(own)) return `Mixed-Breed ${p.type === 'Other' || !p.type ? 'Pet' : p.type}`;
+  if (/^local(?: dog)?$/i.test(own) && p.type === 'Dog') return 'Local Dog';
+  if (!own || /^pure(?:[ -]?bred?e?d?)?$/i.test(own)) return p.type || 'Pet';
+  return own;
+}
+
 async function servePetsPage(page, env, asData = false) {
   const { kind, city, adoption, breed = null } = page;
   let pets, failed = false;
@@ -4432,6 +4620,8 @@ async function servePetsPage(page, env, asData = false) {
   }
 
   const shown = petsInPage(pets, kind, city, adoption, breed);
+  // The links to other pages count what is still available, as those pages do
+  const live = pets.filter(p => !p.sold_at);
   // The written breed guide (breeds/), or else one approved in Admin → Breed guides
   const info = breed ? BREED_GUIDES[breed.slug] || null : null;
   const guide = breed && !info && !failed ? await breedPageGuide(breed, shown, env) : null;
@@ -4512,7 +4702,7 @@ async function servePetsPage(page, env, asData = false) {
 
   // ── Text for buyers and sellers ──
   const kindLinks = breed ? [] : PET_KINDS.map(k => {
-    const n = petsInPage(pets, k, city, false).length;
+    const n = petsInPage(live, k, city, false).length;
     if (city && n < CITY_PAGE_MIN) return '';
     if (!n) return '';
     return `<a href="${petsPagePath(k, city, false)}">${k.emoji || '🐾'} ${esc(k.title)} ${esc(inPlace)} <span>${n}</span></a>`;
@@ -4520,18 +4710,21 @@ async function servePetsPage(page, env, asData = false) {
   if (city && breed) kindLinks.push(`<a href="${petsPagePath(kind, null, false, breed)}">${kind.emoji || '🐾'} ${esc(breed.title)} in Nigeria</a>`);
   if (city || breed) kindLinks.push(`<a href="${petsPagePath(kind, breed ? city : null, false)}">${kind.emoji || '🐾'} All ${esc(kind.title.toLowerCase())} ${esc(breed ? inPlace : 'in Nigeria')}</a>`);
   const cityLinks = adoption ? [] : PET_CITIES.map(c => {
-    const n = petsInPage(pets, kind, c, false, breed).length;
+    const n = petsInPage(live, kind, c, false, breed).length;
     return n >= CITY_PAGE_MIN && (!city || c.slug !== city.slug) ? `<a href="${petsPagePath(kind, c, false, breed)}">📍 ${esc(topTitle)} in ${esc(c.name)} <span>${n}</span></a>` : '';
   }).filter(Boolean);
   // Breed pages with listings: of this page's pet type, in this page's city
   const breedLinks = adoption ? [] : PET_BREEDS.filter(b => (!kind.type || b.type === kind.type) && b !== breed).map(b => {
-    const n = petsInPage(pets, PET_KINDS.find(k => k.type === b.type), city, false, b).filter(p => !p.sold_at).length;
+    const n = petsInPage(live, PET_KINDS.find(k => k.type === b.type), city, false, b).length;
     return { b, n };
   }).filter(x => x.n >= (city ? CITY_PAGE_MIN : 1)).sort((x, y) => y.n - x.n).slice(0, 16)
     .map(({ b, n }) => `<a href="${petsPagePath(kind, city, false, b)}">${esc(b.title)}${city ? ` in ${esc(city.name)}` : ''} <span>${n}</span></a>`);
   const breedWord = kind.type === 'Dog' || kind.type === 'Cat' ? `${kind.one} breeds` : kind.many;
   const breedLinksTitle = breed ? `Other ${breedWord} ${inPlace}` : `Popular ${kind.type ? breedWord : 'breeds'} ${inPlace}`;
-  const adoptCount = pets.filter(p => p.listing_type === 'adoption').length;
+  const adoptCount = live.filter(p => p.listing_type === 'adoption').length;
+  // Breeds of about the same size, by their written guides
+  const similar = breed ? similarBreeds(breed) : [];
+  const guides = guidePosts({ breed, type: breed ? breed.type : kind.type });
 
   const one = breed ? breed.one : kind.type === 'other' ? 'pet' : kind.one;
   const sellHref = kind.type === 'Dog' || !kind.type
@@ -4542,6 +4735,10 @@ async function servePetsPage(page, env, asData = false) {
   const buyIntro = count
     ? `There ${count === 1 ? 'is' : 'are'} ${countWords} ${adoption ? 'up for adoption' : 'listed'} ${inPlace} right now${stats && !adoption ? `, ${stats.min === stats.max ? `priced at ${naira(stats.min)}` : `priced from ${naira(stats.min)} to ${naira(stats.max)}`}` : ''}.${breeds.length ? ` Popular breeds include ${esc(listJoin(breeds))}.` : ''}`
     : `There are no ${esc(many)} listed ${esc(inPlace)} right now. New listings go up every week, so check back soon.`;
+  const under = !adoption && stats ? available.filter(p => p.listing_type !== 'adoption' && p.price > 0 && p.price <= AFFORDABLE).length : 0;
+  const affordableText = under && under < count && kind.type !== 'other'
+    ? `${under} of them ${under === 1 ? 'costs' : 'cost'} ${naira(AFFORDABLE)} or less.` : '';
+  const prices = adoption ? null : priceTable(available, breed, city);
 
   const f = info?.facts || {};
   const guideFaqs = info && !city ? [
@@ -4588,6 +4785,18 @@ async function servePetsPage(page, env, asData = false) {
       `Yes. Some owners rehome their pets for free. Look for the green Adoption label on a listing, or browse all pets for adoption on PuppyPlace.`],
   ];
 
+  // Dogs and cats: what buyers ask about sellers and vaccination, answered from the listings
+  if (count && (kind.type === 'Dog' || kind.type === 'Cat')) {
+    const vac = available.filter(p => p.vaccinated).length;
+    const young = kind.type === 'Dog' ? 'puppies' : 'kittens';
+    faqs.push([`Can I buy vaccinated ${breed ? breed.young : young} in ${place}?`,
+      `${vac ? `Sellers have marked ${vac} of the ${countWords} ${inPlace} as vaccinated` : `None of the ${countWords} ${inPlace} is marked as vaccinated by its seller right now`}. PuppyPlace does not check vaccination itself, so ask for the vaccination card, and check the vet's stamp, the dates and the vaccine stickers before you pay.`]);
+    if (!breed && kind.type === 'Dog') {
+      faqs.push([`How do I find dog breeders in ${place}?`,
+        `Open the listings on this page: each one names its seller, and many are kennels and home breeders. Message the seller on WhatsApp, ask to visit, and see the puppies with their mother. PuppyPlace does not verify or rate breeders, so judge each one by what you see and by the vaccination records.`]);
+    }
+  }
+
   const guidePath = breed ? petsPagePath(kind, null, false, breed) : '';
   const careTitle = breed?.type === 'Fish' ? 'Tank and care' : breed?.type === 'Bird' ? 'Care and diet' : 'Care and exercise';
   const guideHtml = info && !city ? `  <section class="breed-guide" id="breed-guide" aria-labelledby="breed-guide-h">
@@ -4606,7 +4815,8 @@ async function servePetsPage(page, env, asData = false) {
   const seo = guideHtml + `  <section class="seo" aria-label="Buying and selling ${esc(many)} ${esc(inPlace)}">
     <div class="seo-card">
       <h2>${adoption ? 'Adopt a pet in Nigeria' : `Buy ${esc(aOne)} ${esc(inPlace)}`}</h2>
-      <p>${buyIntro}</p>
+      <p>${buyIntro}${affordableText ? ` ${affordableText}` : ''}</p>
+      ${prices ? `<h2>${esc(prices.title)}</h2><table class="price-table"><thead><tr><th scope="col">${esc(prices.by)}</th><th scope="col">Listed now</th><th scope="col">Asking price</th></tr></thead><tbody>${prices.rows.map(x => `<tr><th scope="row">${x.href ? `<a href="${x.href}">${esc(x.name)}</a>` : esc(x.name)}</th><td>${x.n}</td><td>${x.min === x.max ? naira(x.min) : `${naira(x.min)} – ${naira(x.max)}`}</td></tr>`).join('')}</tbody></table><p class="price-note">Asking prices set by sellers on PuppyPlace, from the listings available now.</p>` : ''}
       ${info && city ? `<h2>About the ${esc(breed.name)}</h2><p>${esc(info.about)}</p><p><a href="${guidePath}#breed-guide">Read the full ${esc(breed.name)} breed guide</a>: size, temperament, care, health and keeping ${esc(aOrAn(breed.one))} in Nigeria.</p>` : ''}
       ${guide ? `<h2>About the ${esc(breed.name)}</h2>${guideParas(guide)}<p><em>A general guide to the breed, not a promise about any one ${esc(breed.animal)}.</em></p>` : ''}
       <p>PuppyPlace is a listing platform: we look over each listing before it goes live, but we don’t own, inspect or guarantee any pet, and every deal is between you and the seller (<a href="/terms.html#s9">Terms</a>). Open a listing to see its photos, age and health details, then chat with the seller directly on WhatsApp. Always see the pet and its health records first, and never pay any money, not even a deposit, before you have seen it.</p>
@@ -4621,6 +4831,8 @@ async function servePetsPage(page, env, asData = false) {
       ${kindLinks.length ? `<h2>Browse by pet</h2><div class="seo-links">${kindLinks.join('')}</div>` : ''}
       ${cityLinks.length ? `<h2>${esc(topTitle)} by city</h2><div class="seo-links">${cityLinks.join('')}</div>` : ''}
       ${breedLinks.length ? `<h2>${esc(breedLinksTitle)}</h2><div class="seo-links">${breedLinks.join('')}</div>` : ''}
+      ${similar.length ? `<h2>${esc(similarTitle(breed))}</h2><div class="seo-links">${similar.map(b => `<a href="${petsPagePath(kind, null, false, b)}">${esc(b.name)}</a>`).join('')}</div>` : ''}
+      ${guides.length ? `<h2>${breed ? `${esc(breed.name)} and buying guides` : 'Guides for buyers'}</h2><ul class="seo-guides">${guides.map(p => `<li><a href="${esc(postPath(p))}">${esc(p.title)}</a></li>`).join('')}</ul>` : ''}
       ${!kindLinks.length && !cityLinks.length && !breedLinks.length ? `<h2>Browse pets</h2><div class="seo-links"><a href="/pets.html">🐾 All pets in Nigeria</a><a href="/dogs-for-sale.html">🐕 Dogs &amp; Puppies</a><a href="/cats-for-sale.html">🐱 Cats &amp; Kittens</a></div>` : ''}
     </div>
     <div class="seo-card faq">
@@ -4640,6 +4852,7 @@ async function servePetsPage(page, env, asData = false) {
     crumbs.push({ name: `${kind.title} for sale`, url: `https://puppyplace.ng${petsPagePath(kind, null, false)}` });
     if (city) crumbs.push({ name: city.name, url: canonical });
   } else if (city) crumbs.push({ name: `Pets for sale in ${city.name}`, url: canonical });
+  const crumbsHtml = isMain ? '' : `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => (i === crumbs.length - 1 ? `<span aria-current="page">${esc(c.name)}</span>` : `<a href="${esc(c.url.replace('https://puppyplace.ng', ''))}">${esc(c.name)}</a>`)).join(' › ')}</nav>`;
   const plainTitle = title.replace(/ \| PuppyPlace\.ng$/, '');
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -4699,6 +4912,7 @@ async function servePetsPage(page, env, asData = false) {
     JSONLD: scriptJson(jsonLd),
     H1: h1,
     SUB: esc(sub),
+    CRUMBS: crumbsHtml,
     PILLS: pills,
     GRID_TITLE: esc(gridTitle),
     GRID: grid,
@@ -4707,7 +4921,7 @@ async function servePetsPage(page, env, asData = false) {
     PRESET_JSON: scriptJson(preset),
   };
   const out = PETS_TEMPLATE.replace(/\{\{([A-Z0-9_]+)\}\}/g, (m, k) => (k in fill ? fill[k] : m));
-  return html(out, failed ? 503 : 200);
+  return html(out, failed ? 503 : 200, failed ? RETRY_LATER : {});
 }
 
 const unesc = (v) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]);
@@ -4745,9 +4959,42 @@ function petsPageJson(d) {
   return new Response(JSON.stringify(body), { status: d.failed ? 503 : 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': d.failed ? 'no-store' : 'public, max-age=60' } });
 }
 
+/* ── HOME PAGE ── */
+// index.html, with what its script would only add later in the browser: pets for
+// sale, links to the breed and city pages, and the latest posts. If the pets
+// can't be read, the page goes out as it is and the script fills it.
+async function serveHome(url, env) {
+  const file = await env.ASSETS.fetch(new Request(new URL('/index.html', url.origin)));
+  if (!file.ok) return file;
+  let page = await file.text();
+  const put = (mark, text) => { page = page.replace(mark, () => text); };
+  let pets = [];
+  try { pets = env.SUPABASE_URL ? (await getLivePets(env)).filter(p => !p.sold_at) : []; } catch (e) { console.error('home pets:', e.message); }
+  if (pets.length) {
+    put('<div id="petGrid"></div>', `<div id="petGrid">${miniPetCards(pets.filter(p => p.slug).slice(0, 8))}</div>`);
+    put('<!--PP:PET-LINKS-->', homePetLinks(pets));
+    put('/*PP:MINI-CSS*/', MINI_PETS_CSS);
+  }
+  const posts = getAllPosts().slice(0, 3);
+  put('<div class="blog-grid" id="blogGrid"></div>', `<div class="blog-grid" id="blogGrid">${posts.map(p => `<a class="blog-card" href="${esc(postPath(p))}"><div class="blog-body"><div class="blog-title">${esc(p.title)}</div><p>${esc(p.excerpt || '')}</p></div></a>`).join('')}</div>`);
+  return html(page, 200);
+}
+
+function homePetLinks(pets) {
+  const dogs = PET_KINDS.find(k => k.type === 'Dog');
+  const link = (href, label, n) => `<a href="${href}">${esc(label)} <span>${n}</span></a>`;
+  const breeds = PET_BREEDS.map(b => ({ b, n: petsInPage(pets, PET_KINDS.find(k => k.type === b.type), null, false, b).length }))
+    .filter(x => x.n).sort((x, y) => y.n - x.n).slice(0, 14).map(({ b, n }) => link(petsPagePath(null, null, false, b), b.title, n));
+  const cities = PET_CITIES.map(c => ({ c, n: petsInPage(pets, dogs, c, false).length }))
+    .filter(x => x.n >= CITY_PAGE_MIN).sort((x, y) => y.n - x.n).slice(0, 12).map(({ c, n }) => link(petsPagePath(dogs, c, false), `Dogs for sale in ${c.name}`, n));
+  return `<div class="home-links">${breeds.length ? `<h3>Puppies and pets for sale by breed</h3><nav aria-label="Pets by breed">${breeds.join('')}</nav>` : ''}${cities.length ? `<h3>Dogs and puppies for sale by city</h3><nav aria-label="Dogs by city">${cities.join('')}</nav>` : ''}</div>`;
+}
+
 // Listing pages worth a place in the sitemap: each type page with listings,
 // each type-and-city page with enough of them, and the adoption page
-function petsSitemapPaths(pets) {
+function petsSitemapPaths(all) {
+  // Sold pets do not count: a page left with none is noindex
+  const pets = all.filter(p => !p.sold_at);
   const pages = [];
   const add = (path, list) => pages.push({ path, pets: list });
   for (const k of PET_KINDS) { const l = petsInPage(pets, k, null, false); if (l.length) add(petsPagePath(k, null, false), l); }
@@ -4756,10 +5003,10 @@ function petsSitemapPaths(pets) {
   for (const b of PET_BREEDS) {
     const kind = PET_KINDS.find(k => k.type === b.type);
     const l = petsInPage(pets, kind, null, false, b);
-    if (BREED_GUIDES[b.slug] || l.some(p => !p.sold_at)) add(petsPagePath(kind, null, false, b), l);
+    if (BREED_GUIDES[b.slug] || l.length) add(petsPagePath(kind, null, false, b), l);
     for (const c of PET_CITIES) {
       const lc = petsInPage(pets, kind, c, false, b);
-      if (lc.filter(p => !p.sold_at).length >= CITY_PAGE_MIN) add(petsPagePath(kind, c, false, b), lc);
+      if (lc.length >= CITY_PAGE_MIN) add(petsPagePath(kind, c, false, b), lc);
     }
   }
   for (const c of PET_CITIES) {
@@ -4779,18 +5026,27 @@ function newestDate(...dates) {
 // When a listing last changed: put up, edited or marked sold
 const petChanged = p => newestDate(p.updated_at, p.created_at, p.sold_at);
 
+// The share picture of a page that has none of its own
+const OG_FALLBACK = 'https://puppyplace.ng/images/pets-hero-puppy.jpg';
+
 async function servePetPage(slug, env) {
-  if (!env.SUPABASE_URL) return html(petErrorPage('Server not configured.'), 503);
+  if (!env.SUPABASE_URL) return html(petErrorPage('Server not configured.'), 503, RETRY_LATER);
+  const others = getLivePets(env).catch(() => []);
   try {
     const res = await edgeRead(
       `${env.SUPABASE_URL}/rest/v1/pets?slug=eq.${encodeURIComponent(slug)}&active=eq.true&select=*`,
       sbHeaders(env)
     );
+    // The database not answering is not "no such pet": a 404 here would have
+    // search engines drop every listing during an outage.
+    if (!res.ok) throw new Error(`pets ${res.status}`);
     const rows = await res.json();
-    if (!rows || !rows.length) return html(petNotFoundPage(), 404);
-    return html(renderPetPage(rows[0], await approvedGuide(rows[0].breed, env), env), 200);
+    if (!Array.isArray(rows)) throw new Error('pets: not a list');
+    if (!rows.length) return html(petNotFoundPage(slug, await others), 404);
+    return html(renderPetPage(rows[0], await approvedGuide(rows[0].breed, env), env, await others), 200);
   } catch (e) {
-    return html(petErrorPage('Failed to load pet.'), 500);
+    console.error('pet page:', e.message);
+    return html(petErrorPage('Failed to load pet.'), 503, RETRY_LATER);
   }
 }
 
@@ -4818,8 +5074,19 @@ function renderGuide(breed, summary) {
   return `<section class="card section pg-guide"><div class="sec-head">${book}<div><h2>About the ${esc(breed)}</h2><p>A general guide to the breed, not a promise about this particular pet.</p></div></div><div class="guide-body">${body}</div></section>`;
 }
 
-function petNotFoundPage() {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Pet Not Found | PuppyPlace</title><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap" rel="stylesheet"/><style>body{font-family:'Nunito',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f8f9fa;text-align:center;padding:24px}h1{font-size:28px;font-weight:900;margin-bottom:12px}a{color:#ed6436;font-weight:800}</style></head><body><div><div style="font-size:72px;margin-bottom:20px">🐾</div><h1>Pet Not Found</h1><p style="color:#868686;margin-bottom:24px">This listing doesn't exist or may have been removed.</p><a href="/pets.html">← Browse All Pets</a></div></body></html>`;
+// A listing that was taken down (or never was): a 404, with pets like it. Its
+// address starts with the breed ("lhasa-apso-20261225-0808-d2ff").
+function petNotFoundPage(slug = '', pets = []) {
+  const words = String(slug).replace(/-\d{8}-.*$/, '').replace(/-/g, ' ');
+  const breed = PET_BREEDS.find(b => b.re.test(words)) || null;
+  const kind = breed ? PET_KINDS.find(k => k.type === breed.type) : null;
+  const like = similarPets({ slug, type: breed ? breed.type : 'Dog', breed: breed ? breed.name : '' }, pets);
+  const links = [
+    breed ? [petsPagePath(kind, null, false, breed), `${breed.title} in Nigeria`] : null,
+    kind ? [petsPagePath(kind, null, false), `All ${kind.title.toLowerCase()} for sale`] : ['/dogs-for-sale.html', 'Dogs & puppies for sale'],
+    ['/pets.html', 'Browse all pets'],
+  ].filter(Boolean);
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Pet Not Found | PuppyPlace</title><meta name="robots" content="noindex"/><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap" rel="stylesheet"/><style>${MINI_PETS_CSS}body>div{width:100%;min-width:0}.mini-pets{max-width:760px;margin:0 auto 28px}.nf-links{display:flex;flex-wrap:wrap;gap:12px 22px;justify-content:center}body{font-family:'Nunito',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f8f9fa;text-align:center;padding:24px}h1{font-size:28px;font-weight:900;margin-bottom:12px}.nf-links a{color:#ed6436;font-weight:800}</style></head><body><div><div style="font-size:72px;margin-bottom:20px">🐾</div><h1>Pet Not Found</h1><p style="color:#868686;margin-bottom:24px">This listing is no longer on PuppyPlace. It may have been sold or taken down by the seller.</p>${like.length ? `<h2 style="font-size:20px;margin-bottom:16px">Still available</h2>${miniPetCards(like)}` : ''}<div class="nf-links">${links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</div></div></body></html>`;
 }
 
 function petErrorPage(msg) {
@@ -4891,7 +5158,12 @@ function youngPuppyNote(p, weeksListed, sold, now = Date.now()) {
   return `<div class="pg-young" role="note"><b>🍼 This ${one} is still very young</b>It's ${age} old. ${many} should stay with their mother until they're at least ${MOTHER_WEEKS} weeks old, so don't take this one home before then (around ${esc(date)}). You can still contact the seller now to ask questions or reserve it.</div>`;
 }
 
-function renderPetPage(p, guide = null, env = {}) {
+const PAW_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="#ed6436"><ellipse cx="5.5" cy="10" rx="2.2" ry="2.8"/><ellipse cx="9.5" cy="5.5" rx="2.2" ry="2.9"/><ellipse cx="14.5" cy="5.5" rx="2.2" ry="2.9"/><ellipse cx="18.5" cy="10" rx="2.2" ry="2.8"/><path d="M12 11c-3 0-6.5 4.1-6.5 6.8 0 1.8 1.3 2.7 3 2.7 1.4 0 2.3-.8 3.5-.8s2.1.8 3.5.8c1.7 0 3-.9 3-2.7C18.5 15.1 15 11 12 11Z"/></svg>';
+
+// A seller's name that is a business rather than a person's
+const SELLER_BUSINESS = /\b(?:kennels?|farms?|villa|pets?|breeders?|cattery|aviary|ranch|store|shop|home|ltd|limited|enterprises?|ventures?|world|place|empire)\b|kennel/i;
+
+function renderPetPage(p, guide = null, env = {}, pets = []) {
   const postedText = postedLabel(p.created_at);
   const postedHtml = postedText ? `<div class="posted"><time datetime="${esc(new Date(p.created_at).toISOString())}">Posted ${esc(postedText)}</time></div>` : '';
   const typeEmoji = {Dog:'🐕',Cat:'🐈',Bird:'🦜',Rabbit:'🐰',Fish:'🐠','Guinea Pig':'🐹',Reptile:'🦎'};
@@ -4919,12 +5191,21 @@ function renderPetPage(p, guide = null, env = {}) {
     : '';
   const placeName = petCity ? petCity.name : String(p.location || '').split(',').pop().trim().slice(0, 40);
   // "Boerboel puppies" typed as the breed would read "Boerboel puppies Puppy for Sale"
-  const titleBreed = youngTitle ? String(p.breed || '').replace(/\s+(?:puppies|puppy|pups?|kittens?)\s*$/i, '').trim() : '';
-  const titleLead = [titleBreed || p.breed || p.type, youngTitle, isAdopt ? 'for Adoption' : 'for Sale', placeName ? 'in ' + placeName : ''].filter(Boolean).join(' ');
-  const pageTitle = `${sold ? `${soldLabel}: ` : ''}${titleLead}${!isAdopt && p.price ? ' – ' + naira(p.price) : ''} | PuppyPlace.ng`;
+  const cleanBreed = petDisplayBreed(p);
+  const titleBreed = youngTitle ? cleanBreed.replace(/\s+(?:puppies|puppy|pups?|kittens?|dog|cat)\s*$/i, '').replace(/^(?:dog|cat)$/i, '').trim() : cleanBreed;
+  // The area too, where the seller gave it as "Ikorodu, Lagos", so that two
+  // listings of a breed in one city read differently
+  const areaName = petCity && new RegExp(`^[a-z' -]{3,18}, ?${petCity.name}$`, 'i').test(String(p.location || '').trim()) ? String(p.location).trim().replace(/, ?/, ', ') : placeName;
+  const titleLead = [titleBreed, youngTitle, isAdopt ? 'for Adoption' : 'for Sale', areaName ? 'in ' + areaName : ''].filter(Boolean).join(' ');
+  // Another listing with the same breed, city and price: the day this one was
+  // put up tells the two pages apart in search results
+  const twin = p.created_at && pets.some(x => x.slug !== p.slug && petDisplayBreed(x) === cleanBreed && petCityOf(x) === petCity
+    && Number(x.price || 0) === Number(p.price || 0) && x.listing_type === p.listing_type);
+  const listedOn = twin ? `, listed ${new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' })}` : '';
+  const pageTitle = `${sold ? `${soldLabel}: ` : ''}${titleLead}${!isAdopt && p.price ? ' – ' + naira(p.price) : ''}${listedOn} | PuppyPlace.ng`;
   const healthWords = [p.vaccinated && 'vaccinated', p.dewormed && 'dewormed'].filter(Boolean).join(' and ');
   const metaDesc = plainText([
-    `${titleLead}${!isAdopt && p.price ? ' for ' + naira(p.price) : ''}${p.location && p.location !== placeName ? ` (${p.location})` : ''}.`,
+    `${titleLead}${!isAdopt && p.price ? ' for ' + naira(p.price) : ''}${p.location && p.location !== areaName && p.location !== placeName ? ` (${p.location})` : ''}${listedOn}.`,
     [p.age, healthWords].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (p.age || healthWords ? '.' : ''),
     p.specs ? String(p.specs).replace(/\s+/g, ' ').trim().replace(/([^.!?])$/, '$1.') : '',
     'Chat with the seller on WhatsApp on PuppyPlace.ng.',
@@ -4936,37 +5217,56 @@ function renderPetPage(p, guide = null, env = {}) {
   const kind     = String(p.type || 'pet').toLowerCase();
   const youngWord = {dog:'puppy', cat:'kitten', rabbit:'bunny', bird:'bird', fish:'fish'}[kind] || kind;
 
-  const jsonLd = JSON.stringify({
+  // What the seller told us, as the page shows it. A listing without a price
+  // has no Offer to describe, so it carries no Product at all.
+  const absUrl = u => (String(u).startsWith('/') ? `https://puppyplace.ng${u}` : u);
+  const prop = (name, value) => (value ? { '@type': 'PropertyValue', name, value } : null);
+  const jsonLd = !isAdopt && !(p.price > 0) ? null : JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'Product',
+    '@id': `${petUrl}#listing`,
     name: titleLead,
     description: p.specs || metaDesc,
-    image: imgs,
+    image: imgs.map(absUrl),
     url: petUrl,
     sku: p.slug || undefined,
     category: `Live Animals > ${p.type || 'Pets'}`,
+    additionalProperty: [
+      prop('Breed', p.breed), prop('Age', p.age), prop('Gender', petGender(p)),
+      prop('Health, according to the seller', healthWords), prop('Location', p.location),
+    ].filter(Boolean),
     offers: {
       '@type': 'Offer',
       url: petUrl,
-      price: isAdopt ? 0 : (p.price || 0),
+      price: isAdopt ? 0 : Number(p.price),
       priceCurrency: 'NGN',
       availability: sold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
-      areaServed: { '@type': 'Country', name: 'Nigeria' },
-      seller: { '@type': 'Organization', name: p.breeder || 'PuppyPlace.ng' },
+      ...(p.location ? { availableAtOrFrom: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: p.location, addressCountry: 'NG' } } } : {}),
+      // Never PuppyPlace, which does not sell the pets, and never a guess
+      ...(p.breeder && !/^private seller$/i.test(p.breeder.trim()) ? { seller: { '@type': SELLER_BUSINESS.test(p.breeder) ? 'Organization' : 'Person', name: p.breeder } } : {}),
     },
   }).replace(/<\//g, '<\\/');
   const crumbs = [{ name: 'Home', url: 'https://puppyplace.ng/' }, { name: 'Pets', url: 'https://puppyplace.ng/pets.html' }];
   if (petKind.type) crumbs.push({ name: `${petKind.title} for sale`, url: `https://puppyplace.ng${petsPagePath(petKind, null, false)}` });
   if (petBreed) crumbs.push({ name: petBreed.title, url: `https://puppyplace.ng${petsPagePath(petKind, null, false, petBreed)}` });
   else if (petKind.type && petCity) crumbs.push({ name: petCity.name, url: `https://puppyplace.ng${petsPagePath(petKind, petCity, false)}` });
-  crumbs.push({ name: breed, url: petUrl });
+  crumbs.push({ name: titleLead, url: petUrl });
   const moreLinks = [
     petBreed && petCity ? [petsPagePath(petKind, petCity, false, petBreed), `More ${petBreed.title.toLowerCase().replace(petBreed.name.toLowerCase(), petBreed.name)} for sale in ${petCity.name}`] : null,
     petBreed ? [petsPagePath(petKind, null, false, petBreed), `All ${petBreed.title.toLowerCase().replace(petBreed.name.toLowerCase(), petBreed.name)} for sale in Nigeria`] : null,
     petCity && petKind.type ? [petsPagePath(petKind, petCity, false), `More ${petKind.title.toLowerCase()} for sale in ${petCity.name}`] : null,
     petKind.type ? [petsPagePath(petKind, null, false), `All ${petKind.title.toLowerCase()} for sale in Nigeria`] : null,
     petCity ? [petsPagePath(ALL_PETS_KIND, petCity, false), `All pets for sale in ${petCity.name}`] : ['/pets.html', 'All pets for sale in Nigeria'],
+    petInfo ? [`${petsPagePath(petKind, null, false, petBreed)}#breed-guide`, `${petBreed.name} breed and buying guide`] : null,
   ].filter(Boolean);
+  const alike = similarPets(p, pets);
+  const alikeHtml = alike.length ? `<section class="card section"><div class="sec-head">${PAW_SVG}<div><h2>${sold ? 'Similar pets still available' : 'Similar pets for sale'}</h2></div></div>${miniPetCards(alike)}</section>` : '';
+  const likeBreeds = petBreed ? similarBreeds(petBreed, 6) : [];
+  const guides = guidePosts({ breed: petBreed, type: petKind.type });
+  const readHtml = likeBreeds.length || guides.length ? `<section class="card section pg-read">
+    ${guides.length ? `<h2>Before you buy</h2><ul>${guides.map(g => `<li><a href="${esc(postPath(g))}">${esc(g.title)}</a></li>`).join('')}</ul>` : ''}
+    ${likeBreeds.length ? `<h2>${esc(similarTitle(petBreed))}</h2><div class="pg-chips">${likeBreeds.map(b => `<a href="${petsPagePath(petKind, null, false, b)}">${esc(b.name)}</a>`).join('')}</div>` : ''}
+  </section>` : '';
 
   const I = {
     back:   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
@@ -4999,9 +5299,11 @@ function renderPetPage(p, guide = null, env = {}) {
   };
 
   // ── Gallery ──
+  const PG_SIZES = '(max-width: 900px) 100vw, 456px';
+  const srcset = u => (sizedPhoto(u, 600) === viaCdn(u) ? '' : [600, 800, 1200].map(w => `${sizedPhoto(u, w)} ${w}w`).join(', '));
   const galleryHtml = imgs.length
     ? `<div class="pg-main${sold ? ' sold' : ''}" id="pgMain">
-        <img id="pgImg" src="${esc(imgs[0])}" alt="${esc(titleLead)}"/>
+        <img id="pgImg" src="${esc(sizedPhoto(imgs[0], 1200))}"${srcset(imgs[0]) ? ` srcset="${esc(srcset(imgs[0]))}" sizes="${PG_SIZES}"` : ''} alt="${esc(titleLead)}" fetchpriority="high"/>
         ${stampHtml}
         <button class="pg-heart" id="pgHeart" aria-label="Save pet" aria-pressed="false">${I.heart}</button>
         <span class="pg-badge${isAdopt ? ' adopt' : ''}${sold ? ' sold' : ''}">${sold ? soldLabel : isAdopt ? 'Adoption' : 'For Sale'}</span>
@@ -5011,7 +5313,7 @@ function renderPetPage(p, guide = null, env = {}) {
       </div>
       ${imgs.length > 1 ? `<div class="pg-thumbs-row">
         <button class="pg-tarrow" onclick="pgThumbs(-1)" aria-label="Scroll photos left">${I.left}</button>
-        <div class="pg-thumbs" id="pgThumbs">${imgs.map((u, i) => `<button class="pg-thumb${i === 0 ? ' on' : ''}" onclick="pgGo(${i})" aria-label="Photo ${i + 1}${PARENT_PHOTO.test(u) ? ', the parents' : ''}"><img src="${esc(u)}" alt="" loading="lazy"/>${PARENT_PHOTO.test(u) ? '<span class="pg-ptag">Parent</span>' : ''}</button>`).join('')}</div>
+        <div class="pg-thumbs" id="pgThumbs">${imgs.map((u, i) => `<button class="pg-thumb${i === 0 ? ' on' : ''}" onclick="pgGo(${i})" aria-label="Photo ${i + 1}${PARENT_PHOTO.test(u) ? ', the parents' : ''}"><img src="${esc(sizedPhoto(u, 200))}" alt="" loading="lazy" decoding="async"/>${PARENT_PHOTO.test(u) ? '<span class="pg-ptag">Parent</span>' : ''}</button>`).join('')}</div>
         <button class="pg-tarrow" onclick="pgThumbs(1)" aria-label="Scroll photos right">${I.right}</button>
       </div>` : ''}`
     : `<div class="pg-main pg-emoji${sold ? ' sold' : ''}" style="background:${bg}">${emoji}
@@ -5070,10 +5372,11 @@ function renderPetPage(p, guide = null, env = {}) {
 
   const pageScript = `<script>
 (function(){
-  var imgs=${JSON.stringify(imgs).replace(/</g, '\\u003c')},idx=0;
+  var imgs=${JSON.stringify(imgs).replace(/</g, '\\u003c')},sets=${JSON.stringify(imgs.map(srcset)).replace(/</g, '\\u003c')},idx=0;
   var img=document.getElementById('pgImg');
   function show(){
     if(!img)return;
+    if(sets[idx])img.srcset=sets[idx];else img.removeAttribute('srcset');
     img.src=imgs[idx];
     var pt=document.getElementById('pgParentTag');if(pt)pt.hidden=!/-parent-\\d+(?:-wm)?\\.[a-z]+(?:\\?|$)/i.test(imgs[idx]);
     var th=document.querySelectorAll('.pg-thumb');
@@ -5113,11 +5416,12 @@ function renderPetPage(p, guide = null, env = {}) {
 <meta property="og:title" content="${esc(pageTitle)}"/>
 <meta property="og:description" content="${esc(metaDesc)}"/>
 <meta property="og:url" content="${petUrl}"/>
-${ogImg ? `<meta property="og:image" content="${escUrl(ogImg)}"/>` : ''}
+<meta property="og:image" content="${escUrl(ogImg || 'https://puppyplace.ng/images/logo-round.png')}"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<script type="application/ld+json">${jsonLd}</script>
+${jsonLd ? `<script type="application/ld+json">${jsonLd}</script>` : ''}
 <script type="application/ld+json">${breadcrumbLd(crumbs)}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -5144,6 +5448,15 @@ svg{flex-shrink:0}
 .wrap{max-width:1024px;margin:0 auto;width:100%;padding:0 40px}
 .back{display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:500;color:var(--text);margin:24px 0 22px}
 .back:hover{color:var(--orange)}
+.crumbs{font-size:13px;line-height:1.6;color:var(--gray);margin:-10px 0 18px}
+.crumbs a:hover{color:var(--orange)}
+.pg-read h2{font-size:18px;font-weight:800;color:#111;margin-bottom:10px}
+.pg-read ul{padding-left:20px;margin-bottom:20px;font-size:14px;line-height:1.9}
+.pg-read li a{color:var(--orange);font-weight:600}
+.pg-chips{display:flex;flex-wrap:wrap;gap:8px}
+.pg-chips a{font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:50px;padding:7px 14px;background:var(--light)}
+.pg-chips a:hover{border-color:var(--orange);color:var(--orange)}
+${MINI_PETS_CSS}
 .card{background:#fff;border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
 
 .top{display:grid;grid-template-columns:480px minmax(0,1fr);gap:8px;align-items:start}
@@ -5183,7 +5496,7 @@ svg{flex-shrink:0}
 .info-badge{display:inline-block;background:var(--orange);color:#fff;font-size:12px;font-weight:700;text-transform:uppercase;padding:5px 14px;border-radius:50px;margin-bottom:12px}
 .info-badge.adopt{background:var(--green)}
 .info-type{font-size:16px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;color:#8a8d94;margin-bottom:2px}
-.info h1{font-size:36px;font-weight:800;line-height:1.15;letter-spacing:-.01em;color:#111;margin-bottom:12px}
+.info h1{font-size:28px;font-weight:800;line-height:1.15;letter-spacing:-.01em;color:#111;margin-bottom:12px}
 .seller{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;margin-bottom:8px}
 .avatar{width:26px;height:26px;border-radius:50%;background:#fde3d8;color:var(--orange);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
 .loc{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--gray);margin-bottom:16px;padding-left:4px}
@@ -5229,7 +5542,7 @@ svg{flex-shrink:0}
 .guide-body p+p{margin-top:10px}
 .guide-body strong{color:#111}
 .safety{margin-top:36px;padding:22px 22px 24px;margin-bottom:20px}
-.more{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:34px}
+.more{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 34px}
 .more a{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text);background:#fff;border:1px solid var(--border);border-radius:50px;padding:9px 16px;transition:all .2s}
 .more a:hover{border-color:var(--orange);color:var(--orange)}
 .more svg{width:14px;height:14px}
@@ -5329,6 +5642,7 @@ svg{flex-shrink:0}
 
 <main class="wrap">
   <a class="back" href="/pets.html">${I.back}Back to Pets</a>
+  <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => (i === crumbs.length - 1 ? `<span aria-current="page">${esc(c.name)}</span>` : `<a href="${esc(c.url.replace('https://puppyplace.ng', ''))}">${esc(c.name)}</a>`)).join(' › ')}</nav>
   <div data-pp-owner-bar data-slug="${esc(p.slug)}" hidden></div>
 
   <div class="top">
@@ -5336,7 +5650,7 @@ svg{flex-shrink:0}
     <div class="card info">
       <span class="info-badge${isAdopt ? ' adopt' : ''}${sold ? ' sold' : ''}">${sold ? soldLabel : isAdopt ? 'For Adoption' : 'For Sale'}</span>
       <div class="info-type">${esc(p.type || 'Pet')}</div>
-      <h1>${esc(breed)}</h1>
+      <h1>${esc(titleLead)}</h1>
       <div class="seller"><span class="avatar">${esc(seller.trim().charAt(0).toUpperCase())}</span>${esc(seller)}${I.check}</div>
       ${p.location ? `<div class="loc">${I.pin}${esc(p.location)}</div>` : ''}
       ${postedHtml}
@@ -5371,6 +5685,8 @@ svg{flex-shrink:0}
     <p class="liab"><strong>PuppyPlace is a listing platform, not the seller.</strong> We don’t own, breed, inspect or sell the pets listed here, and we don’t verify sellers or guarantee a pet’s breed, age, health or papers. Any payment, sale or adoption is between you and the seller, and PuppyPlace is not responsible for it. See our <a href="/terms.html#s9">Terms, section 9</a>.</p>
   </section>
 
+  ${alikeHtml}
+  ${readHtml}
   <nav class="more" aria-label="More pets">${moreLinks.map(([href, label]) => `<a href="${href}">${esc(label)} ${I.right}</a>`).join('')}</nav>
 </main>
 
@@ -5390,6 +5706,30 @@ ${pageScript}
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
 </body>
 </html>`;
+}
+
+// The listings under a post that names a breed, or that is about buying a dog
+// or cat: how many there are now, their prices and three of them. A breed with
+// none for sale gets a link to its guide, and nothing that says otherwise.
+async function postPetsBox(post, cat, env) {
+  const breed = postBreed(post);
+  const type = breed ? breed.type : cat.slug === 'breeds-buying' ? postPet(String(post.title || '').toLowerCase()) : '';
+  if (!type) return '';
+  let pets = [];
+  try { pets = (await getLivePets(env)).filter(p => !p.sold_at); } catch { return ''; }
+  const kind = PET_KINDS.find(k => k.type === type);
+  const lagos = !breed && /\blagos\b/i.test(post.title) ? PET_CITIES.find(c => c.slug === 'lagos') : null;
+  const list = petsInPage(pets, kind, lagos, false, breed);
+  const href = petsPagePath(kind, lagos, false, breed);
+  const place = lagos ? lagos.name : 'Nigeria';
+  const title = breed ? breed.title : kind.title;
+  if (!list.length) return breed && BREED_GUIDES[breed.slug] ? `<div class="pets-box"><p>No ${esc(breed.many)} are listed on PuppyPlace right now. <a href="${href}">Read the ${esc(breed.name)} breed guide</a>.</p></div>` : '';
+  const s = petPriceStats(list);
+  const many = breed ? breed.many : kind.many;
+  return `<div class="pets-box"><h2>${esc(title)} for sale in ${place}</h2>
+    <p>${list.length} ${esc(list.length === 1 ? (breed ? breed.one : kind.one) : many)} listed on PuppyPlace right now${s ? `, asking ${s.min === s.max ? naira(s.min) : `${naira(s.min)} to ${naira(s.max)}`}` : ''}.</p>
+    ${miniPetCards(list.filter(p => p.slug).slice(0, 3))}
+    <a class="pets-all" href="${href}">See all ${esc(many)} for sale in ${place} →</a></div>`;
 }
 
 async function servePost(slug, env) {
@@ -5415,8 +5755,10 @@ async function servePost(slug, env) {
   // Shop products are the only Supabase read on a post page; they come from
   // Cloudflare's cache, and if Supabase is down the box just links to the shop
   const products = await getShopProducts(env).catch(() => []);
+  // Posts about a breed or about buying also show pets for sale (cached the same way)
+  const petsBox = await postPetsBox(post, cat, env);
 
-  return html(renderPost(post, related, matchProducts(post, products)), 200);
+  return html(renderPost(post, related, matchProducts(post, products), petsBox), 200);
 }
 
 // Blog posts are files in content/blog/ (see content/README.md), bundled into
@@ -5509,7 +5851,7 @@ async function serveBlogIndex(url, env, cat) {
       ? new Date(p.published_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })
       : '';
     const thumb = p.featured_image
-      ? `<img src="${esc(p.featured_image)}" alt="${esc(p.title)}"${i > 2 ? ' loading="lazy"' : ''}/>`
+      ? `<img src="${esc(blogImg(p.featured_image, 600))}" alt="${esc(p.title)}"${i > 2 ? ' loading="lazy" decoding="async"' : ''}/>`
       : `<div class="post-card-thumb-emoji" style="background:${esc(p.bg_color || '#f1f3f5')}">${esc(p.emoji || c.emoji)}</div>`;
     return `
   <a class="post-card" href="${esc(postPath(p))}">
@@ -5564,6 +5906,7 @@ async function serveBlogIndex(url, env, cat) {
 <meta property="og:title" content="${esc(title)}"/>
 <meta property="og:description" content="${esc(description)}"/>
 <meta property="og:url" content="https://puppyplace.ng${pageUrl(page)}"/>
+<meta property="og:image" content="${OG_FALLBACK}"/>
 <script type="application/ld+json">${breadcrumbLd(crumbs)}</script>`;
 
   const fill = {
@@ -5655,10 +5998,13 @@ async function handleBlogPosts(url, env) {
   });
 }
 
-function html(body, status) {
+// Sent with a 503: the page is only away for now, so search engines keep it and come back
+const RETRY_LATER = { 'Retry-After': '600', 'Cache-Control': 'no-store' };
+
+function html(body, status, headers = {}) {
   return new Response(viaCdn(body), {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers },
   });
 }
 
@@ -5746,6 +6092,21 @@ function postPet(text) {
 }
 
 // Pick up to 3 shop products that suit a blog post, plus the shop section to browse
+// A post's text as the page shows it. The page already has its title as the h1,
+// so a heading of that level inside the text goes down one. Links to other posts
+// go straight to their address; many were written before the post they name
+// existed, and where there is no such post only the words are kept.
+function postBody(content) {
+  return String(content || '')
+    .replace(/<(\/?)h1\b/gi, '<$1h2')
+    .replace(/<a\b[^>]*?\bhref="(?:https?:\/\/(?:www\.)?puppyplace\.ng)?\/posts\/([^"#?]*)([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (link, name, rest, words) => {
+      const slug = safeDecode(name).replace(/\.html$/, '').replace(/\/+$/, '');
+      const slugs = getAllPosts().map(p => p.slug).filter(Boolean);
+      const to = slugs.includes(slug) ? slug : RETIRED_POSTS[slug] || closestSlug(slug, slugs);
+      return to ? `<a href="${esc(postPath({ slug: to }))}${rest}">${words}</a>` : words;
+    });
+}
+
 function matchProducts(post, products) {
   const text = [post.title, post.focus_keyword, blogCategory(post).name].filter(Boolean).join(' ').toLowerCase();
   const pet = postPet(text);
@@ -5783,7 +6144,7 @@ function productImage(p) {
   return v;
 }
 
-function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', label: 'Pet' }) {
+function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', label: 'Pet' }, petsBox = '') {
   const cat = blogCategory(post);
   const date = post.published_at
     ? new Date(post.published_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -5791,7 +6152,7 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
   const relCards = related.map(r => `
     <a class="rel-card" href="${esc(postPath(r))}">
       ${r.featured_image
-        ? `<img class="rel-thumb" src="${esc(r.featured_image)}" alt="${esc(r.title)}" loading="lazy"/>`
+        ? `<img class="rel-thumb" src="${esc(blogImg(r.featured_image, 400))}" alt="${esc(r.title)}" loading="lazy"/>`
         : `<div class="rel-thumb-placeholder">🐾</div>`}
       <div class="rel-body">
         <div class="rel-cat" style="color:${blogCategory(r).color}">${esc(blogCategory(r).name)}</div>
@@ -5815,7 +6176,7 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
 
   const heroHtml = post.featured_image
     ? `<div class="art-hero art-hero-img">
-        <img class="art-hero-bg" src="${esc(post.featured_image)}" alt="${esc(post.title)}" fetchpriority="high"/>
+        <img class="art-hero-bg" src="${esc(blogImg(post.featured_image, 1200))}"${blogImg(post.featured_image, 600) !== post.featured_image ? ` srcset="${[600, 800, 1200].map(w => `${esc(blogImg(post.featured_image, w))} ${w}w`).join(', ')}" sizes="100vw"` : ''} alt="${esc(post.title)}" fetchpriority="high"/>
         <div class="art-hero-overlay"></div>
         <div class="art-hero-content">
           <a class="art-cat" href="${blogCatPath(cat)}" style="background:${cat.color}">${cat.emoji} ${esc(cat.name)}</a>
@@ -5841,6 +6202,8 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
         </div>
       </div>`;
 
+  // Only the founder's own posts carry the founder's name and story
+  const byFounder = !post.author || /^oluwafemi$/i.test(post.author.trim());
   const pageTitle = post.meta_title || (post.title + ' — PuppyPlace Blog');
   const metaDesc  = plainText(post.meta_description || post.excerpt) || plainText(post.content, 160);
   // Proxy image through Cloudflare so social crawlers (WhatsApp etc.) hit a trusted origin
@@ -5857,8 +6220,10 @@ function renderPost(post, related, shop = { items: [], shopUrl: '/shop.html', la
     description:   plainText(post.excerpt) || plainText(post.content, 200),
     image:         absImg || '',
     articleSection: cat.name,
-    author:    { '@type': 'Person', name: post.author || 'Oluwafemi', jobTitle: 'Founder, PuppyPlace.ng', url: 'https://puppyplace.ng/about.html' },
-    publisher: { '@type': 'Organization', name: 'PuppyPlace.ng', url: 'https://puppyplace.ng' },
+    author:    byFounder
+      ? { '@type': 'Person', name: 'Oluwafemi', jobTitle: 'Founder, PuppyPlace.ng', url: 'https://puppyplace.ng/about.html' }
+      : { '@type': 'Organization', name: post.author, url: 'https://puppyplace.ng/about.html' },
+    publisher: { '@type': 'Organization', '@id': 'https://puppyplace.ng/#org', name: 'PuppyPlace.ng', url: 'https://puppyplace.ng/', logo: { '@type': 'ImageObject', url: 'https://puppyplace.ng/images/logo-round.png' } },
     datePublished: post.published_at || '',
     dateModified:  post.updated_at || post.published_at || '',
     mainEntityOfPage: `https://puppyplace.ng${postPath(post)}`,
@@ -5881,9 +6246,9 @@ ${post.focus_keyword ? `<meta name="keywords" content="${esc(post.focus_keyword)
 <meta property="og:description" content="${esc(metaDesc)}"/>
 <link rel="canonical" href="${postUrl}"/>
 <meta property="og:url" content="${postUrl}"/>
-${imgUrl ? `<meta property="og:image" content="${imgUrl}"/>
-<meta property="og:image:secure_url" content="${imgUrl}"/>
-<meta property="og:image:alt" content="${esc(post.title)}"/>` : ''}
+<meta property="og:image" content="${imgUrl || OG_FALLBACK}"/>
+<meta property="og:image:secure_url" content="${imgUrl || OG_FALLBACK}"/>
+<meta property="og:image:alt" content="${imgUrl ? esc(post.title) : 'A puppy on PuppyPlace'}"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="${esc(post.meta_title || post.title)}"/>
 <meta name="twitter:description" content="${esc(metaDesc)}"/>
@@ -5917,6 +6282,8 @@ a{text-decoration:none;color:inherit}
 .crumbs{max-width:760px;margin:0 auto;padding:18px 24px 0;font-size:13px;font-weight:700;color:var(--gray)}.crumbs a{color:var(--gray)}.crumbs a:hover{color:var(--orange)}
 a.art-cat{display:inline-block}
 .art-hero-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pets-box{padding:8px 24px 32px}.pets-box h2{font-size:22px;font-weight:900;margin-bottom:8px;color:var(--black)}.pets-box p{font-size:15px;color:#555;margin-bottom:16px}.pets-box p a,.pets-all{color:var(--orange);font-weight:800}.pets-all{display:inline-block;margin-top:14px}
+${MINI_PETS_CSS}
 .shop-box{padding:8px 24px 40px}.shop-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.shop-all{color:var(--orange);font-weight:800;font-size:15px}
 .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
 .shop-card{background:#fff;border:1.5px solid var(--border);border-radius:var(--r);overflow:hidden;display:block;transition:all var(--trans)}.shop-card:hover{border-color:var(--orange);transform:translateY(-3px);box-shadow:var(--shadow)}
@@ -5969,25 +6336,27 @@ a.art-cat{display:inline-block}
 </head>
 <body>
 <nav class="nav">
-  <a class="nav-logo" href="/index.html"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
-  <a class="nav-back nav-com" href="/community.html">Community</a>
+  <a class="nav-logo" href="/"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
+  <a class="nav-back nav-com" href="/pets.html">Pets</a>
+  <a class="nav-back nav-com" style="margin-left:0" href="/community.html">Community</a>
   <a class="nav-back" href="/blog.html">← All Posts</a>
 </nav>
 ${heroHtml}
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/index.html">Home</a> › <a href="/blog.html">Blog</a> › <a href="${blogCatPath(cat)}">${esc(cat.name)}</a></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/blog.html">Blog</a> › <a href="${blogCatPath(cat)}">${esc(cat.name)}</a></nav>
 <div class="art-wrap">
-  <div class="art-body">${injectAlsoRead(post.content || '')}</div>
+  <div class="art-body">${injectAlsoRead(postBody(post.content))}</div>
   <div class="author-box">
     <div class="author-ico">🐾</div>
     <div><div class="author-name">Written by ${esc(post.author || 'Oluwafemi')}</div>
-    <div class="author-bio">Founder of PuppyPlace.ng and owner of Prodeegee Kennel, raising Cane Corsos in Lagos. Our guides are general advice: for a sick or injured pet, always see a vet.</div></div>
+    <div class="author-bio">${byFounder ? 'Founder of PuppyPlace.ng and owner of Prodeegee Kennel, raising Cane Corsos in Lagos.' : 'PuppyPlace.ng is a pet marketplace and online pet store in Nigeria.'} Our guides are general advice: for a sick or injured pet, always see a vet.</div></div>
   </div>
+  ${petsBox}
   ${shopHtml}
   ${POST_SLUG.test(String(post.slug || '')) ? `<section class="comments" id="comments" data-slug="${esc(post.slug)}" aria-label="Comments"></section>` : ''}
   ${related.length ? `<div class="art-divider"></div><div class="related"><div class="rel-label">More from the Blog</div><div class="rel-grid">${relCards}</div></div>` : '<div style="padding-bottom:80px"></div>'}
 </div>
 <footer class="footer">
-  &copy; 2026 <a href="/index.html">PuppyPlace.ng</a> &mdash; Your trusted pet store in Nigeria<br/><a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/faq.html">FAQs</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
+  &copy; 2026 <a href="/">PuppyPlace.ng</a> &mdash; Your trusted pet store in Nigeria<br/><a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/faq.html">FAQs</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
   <div data-pp-socials class="pp-soc-center"></div>
 </footer>
 <script>(function(){var s=Date.now(),p=location.pathname;try{if(localStorage.getItem('pp_notrack'))return;}catch(e){}var v=JSON.stringify({path:p,ref:document.referrer});if(navigator.sendBeacon)navigator.sendBeacon('/api/track-view',v);else fetch('/api/track-view',{method:'POST',body:v,keepalive:true}).catch(function(){});function send(){var t=Math.round((Date.now()-s)/1000);if(t<2||!navigator.sendBeacon)return;navigator.sendBeacon('/api/track-time',JSON.stringify({path:p,secs:t}));}document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});window.addEventListener('pagehide',send);})();</script>
@@ -6304,10 +6673,10 @@ async function serveProduct(slugOrId, env) {
 
     // 1. Try slug column lookup
     const slugRes = await edgeRead(`${base}/rest/v1/shop_products?slug=eq.${encodeURIComponent(slugOrId)}&active=eq.true&select=*`, h);
-    if (slugRes.ok) {
-      const rows = await slugRes.json();
-      if (rows && rows.length) product = rows[0];
-    }
+    // An outage is not "no such product" (see servePetPage)
+    if (!slugRes.ok) throw new Error(`products ${slugRes.status}`);
+    const found = await slugRes.json();
+    if (found && found.length) product = found[0];
 
     // 2. Try direct ID lookup
     if (!product) {
@@ -6333,7 +6702,7 @@ async function serveProduct(slugOrId, env) {
       }
     }
   } catch (e) {
-    return html(productErrorPage('Failed to load product.'), 500);
+    return html(productErrorPage('Failed to load product.'), 503, RETRY_LATER);
   }
 
   if (!product) {
@@ -6400,7 +6769,9 @@ function renderProductPage(p, related = []) {
   // Supabase photos go through the og-img proxy; supplier photos (Shopify CDN) are used as they are.
   const imgUrl   = !mainImage ? '' : escUrl(/supabase\.co\/storage\//.test(mainImage) ? `https://puppyplace.ng/api/og-img?url=${encodeURIComponent(mainImage)}` : mainImage);
   const pageUrl  = `https://puppyplace.ng${productPath(p)}`;
-  const metaDesc = plainText(desc, 160) || `${name} — available at PuppyPlace.ng`;
+  const about    = plainText(desc, 160);
+  // A one-line description says too little in search results: name and price go first
+  const metaDesc = about.length >= 70 ? about : `${name}${price ? `, ${price}` : ''} at PuppyPlace.ng, with delivery in Nigeria.${about ? ` ${about}` : ''}`;
   // Sizes/flavours with their own price (var_groups[].prices), for the
   // price range in search results.
   const variantPrices = (Array.isArray(p.var_groups) ? p.var_groups : [])
@@ -6417,7 +6788,8 @@ function renderProductPage(p, related = []) {
     image: productImages(p).length ? productImages(p) : mainImage,
     sku: p.slug || p.id,
     category: p.category || undefined,
-    brand: { '@type': 'Brand', name: p.brand || 'PuppyPlace' },
+    // Only a brand we know: most products here are not made by PuppyPlace
+    brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
     offers: variantPrices.length > 1 ? {
       '@type': 'AggregateOffer',
       priceCurrency: 'NGN',
@@ -6648,7 +7020,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 </head>
 <body>
 <nav class="nav">
-  <a href="/index.html" class="nav-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
+  <a href="/" class="nav-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block"/></a>
   <div class="nav-icons">
     <a href="/community.html" class="nav-back nav-com">Community</a>
     <a href="/shop.html" class="nav-back" style="margin-right:4px">← Shop</a>
@@ -6667,7 +7039,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 
 <div class="page">
   <div class="breadcrumb">
-    <a href="/index.html">Home</a> ›
+    <a href="/">Home</a> ›
     <a href="/shop.html">Shop</a> ›
     ${p.category ? `<a href="/shop.html?cat=${esc(p.category)}">${esc(p.category)}</a> › ` : ''}
     <span>${esc(name)}</span>
@@ -6681,7 +7053,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 
     <div class="product-info">
       ${p.category ? `<div class="pi-cat">${esc(p.category)} ${p.pet_type ? `· ${esc(p.pet_type)}` : ''}</div>` : ''}
-      <div class="pi-name">${esc(name)}</div>
+      <h1 class="pi-name">${esc(name)}</h1>
       <div>
         <span class="pi-price">${esc(price)}</span>
         ${origPrice ? `<span class="pi-orig">${esc(origPrice)}</span>` : ''}
@@ -6826,7 +7198,7 @@ ${p.review_count > 0 ? `
 <footer>
   <div class="footer-logo"><img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:28px;width:auto;display:block;margin:0 auto"/></div>
   <div class="footer-links">
-    <a href="/index.html">Home</a>
+    <a href="/">Home</a>
     <a href="/shop.html">Shop</a>
     <a href="/about.html">About</a>
     <a href="/contact.html">Contact</a>
