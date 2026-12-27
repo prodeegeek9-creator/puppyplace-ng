@@ -281,7 +281,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
 
 <header class="site-header">
   <div class="header-inner">
-    <a href="index.html" class="logo">
+    <a href="/" class="logo">
       <img src="/images/logo.png" alt="PuppyPlace" width="200" height="32" style="height:30px;width:auto;display:block"/>
     </a>
     <nav class="header-nav">
@@ -484,7 +484,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
     <div class="sec-card">
       <div class="sec-card-head">
         <div class="sec-card-title">❤️ Saved Items</div>
-        <a href="index.html" style="font-size:14px;color:var(--orange);font-weight:800">Browse Shop →</a>
+        <a href="/" style="font-size:14px;color:var(--orange);font-weight:800">Browse Shop →</a>
       </div>
       <div class="sec-card-body">
         <div class="wish-grid" id="wishGrid"></div>
@@ -857,7 +857,7 @@ function renderOrders(user){
 
   // Seed demo orders for new accounts with no orders
   if(orders.length === 0){
-    body.innerHTML = `<div class="empty-state"><div class="empty-ico">📦</div><div class="empty-msg">No orders yet</div><div class="empty-sub">Your order history will appear here after you make a purchase</div><br/><a href="index.html" style="background:var(--orange);color:#fff;border-radius:50px;padding:12px 28px;font-weight:800;font-size:14px;display:inline-block;margin-top:10px">Shop Now →</a></div>`;
+    body.innerHTML = `<div class="empty-state"><div class="empty-ico">📦</div><div class="empty-msg">No orders yet</div><div class="empty-sub">Your order history will appear here after you make a purchase</div><br/><a href="/" style="background:var(--orange);color:#fff;border-radius:50px;padding:12px 28px;font-weight:800;font-size:14px;display:inline-block;margin-top:10px">Shop Now →</a></div>`;
     return;
   }
 
@@ -1021,7 +1021,7 @@ function renderWishlist(user){
   const grid  = document.getElementById('wishGrid');
   const items = user.wishlist || [];
   if(items.length === 0){
-    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-ico">❤️</div><div class="empty-msg">Your wishlist is empty</div><div class="empty-sub">Save items from the shop to see them here</div><br/><a href="index.html" style="background:var(--orange);color:#fff;border-radius:50px;padding:12px 28px;font-weight:800;font-size:14px;display:inline-block;margin-top:10px">Browse Shop →</a></div>`;
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-ico">❤️</div><div class="empty-msg">Your wishlist is empty</div><div class="empty-sub">Save items from the shop to see them here</div><br/><a href="/" style="background:var(--orange);color:#fff;border-radius:50px;padding:12px 28px;font-weight:800;font-size:14px;display:inline-block;margin-top:10px">Browse Shop →</a></div>`;
     return;
   }
   grid.innerHTML = items.map(p=>`

@@ -14,7 +14,9 @@
     // Serve /page.html as-is instead of redirecting to /page, so the address
     // matches the canonical links, internal links and sitemap. worker.js
     // serves "/" and redirects old extensionless addresses.
-    "html_handling": "none"
+    "html_handling": "none",
+    // The home page's address is "/": worker.js redirects this one to it
+    "run_worker_first": ["/index.html"]
   },
   // Cloudflare Images: worker.js stamps the faded PuppyPlace logo on every
   // uploaded photo (see WATERMARK in worker.js)

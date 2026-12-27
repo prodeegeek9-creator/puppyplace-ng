@@ -62,7 +62,7 @@ export function renderPetCard(p, saved = false, eager = false) {
   const name = p.breed || p.type;
   const alt = `${name} ${sold ? soldLabel.toLowerCase() : isAdopt ? 'for adoption' : 'for sale'}${p.location ? ' in ' + p.location : ''}`;
   const imgHtml = img
-    ? `<img src="${esc(cardSize(img))}" alt="${esc(alt)}"${eager ? '' : ' loading="lazy"'}/>`
+    ? `<img src="${esc(cardSize(img))}" alt="${esc(alt)}"${eager ? '' : ' loading="lazy" decoding="async"'}/>`
     : `<span>${TYPE_EMOJI[p.type] || '🐾'}</span>`;
   const href = p.slug ? `/pets/${encodeURIComponent(p.slug)}` : '#';
   const g = genderOf(p);
