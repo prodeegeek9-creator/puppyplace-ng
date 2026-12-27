@@ -148,6 +148,8 @@ for (const [path, page] of pages) if (path.startsWith('/posts/')) ok(types(page)
 if (!real) {
   // ── Counts leave out sold pets; nothing claims stock that is not there ──
   ok(/\b2\b/.test(pages.get('/lhasa-apso-for-sale-in-lagos.html')?.title + pages.get('/lhasa-apso-for-sale-in-lagos.html')?.description), 'Lhasa Lagos page: should count 2 available');
+  const guide = pages.get('/tibetan-mastiff-for-sale.html');
+  ok(guide && !/for sale/i.test(guide.title + guide.description + guide.h1[0]), 'a breed with no listings is presented as for sale');
   const empty = await get('/rottweiler-for-sale-in-abuja.html');
   ok(empty.status === 200 && /noindex/.test(read(await empty.text()).robots), 'a city page with no listings should be noindex');
   ok(!locs.some((l) => l.includes('caucasian-shepherd-2026')), 'an unapproved listing is in the sitemap');

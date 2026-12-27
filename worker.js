@@ -4645,9 +4645,15 @@ async function servePetsPage(page, env, asData = false) {
     const lead = `${breed.title} for Sale in ${place}`;
     title = city
       ? `${lead}${count >= CITY_PAGE_MIN ? ` – ${count} Listings` : ''} | PuppyPlace.ng`
-      : `${lead}${stats ? ` – Prices from ${naira(stats.min)}` : info ? ' – Price & Breed Guide' : ''} | PuppyPlace.ng`;
+      : `${lead}${stats ? ` – Prices from ${naira(stats.min)}` : ''} | PuppyPlace.ng`;
     h1 = `${esc(breed.title)} for Sale<br/>in <span>${esc(place)}</span>`;
     sub = `Buy ${esc(breed.young)}${breed.dogOrCat ? ` and adult ${esc(breed.many)}` : ''} from breeders and owners ${inPlace}. See photos, prices and health details, then chat with the seller on WhatsApp.`;
+    // With none listed the page is a breed guide, and says so
+    if (info && !city && !count && !failed) {
+      title = `${breed.name} in Nigeria – Breed Guide & Buying Advice | PuppyPlace.ng`;
+      h1 = `${esc(breed.name)}<br/>in <span>Nigeria</span>`;
+      sub = `Temperament, care, health and buying advice for Nigerian homes. No ${esc(breed.many)} are listed right now, so see similar breeds below.`;
+    }
   } else if (adoption) {
     title = 'Pets for Adoption in Nigeria – Adopt a Dog or Cat | PuppyPlace.ng';
     h1 = 'Pets for Adoption<br/>in <span>Nigeria</span>';
@@ -4674,7 +4680,7 @@ async function servePetsPage(page, env, asData = false) {
   const adoptN = available.filter(p => p.listing_type === 'adoption').length;
   const forWhat = adoption || (count && adoptN === count) ? 'for adoption' : adoptN ? 'for sale and adoption' : 'for sale';
   description = breed && info && !city && !count
-    ? `${breed.name} breed guide: size, temperament, care, health and how ${breed.dogOrCat || breed.type === 'Rabbit' ? 'it copes' : 'to keep it'} in Nigeria's heat. See ${breed.many} for sale and prices on PuppyPlace.ng.`
+    ? `${breed.name} breed guide: size, temperament, care, health and how ${breed.dogOrCat || breed.type === 'Rabbit' ? 'it copes' : 'to keep it'} in Nigeria's heat. None listed right now: see similar breeds on PuppyPlace.ng.`
     : [
     count ? `Browse ${countWords} ${forWhat} ${inPlace}${stats ? ` from ${naira(stats.min)}` : ''}.` : `${breed ? breed.title : kind.title} ${adoption ? 'for adoption' : 'for sale'} ${inPlace} on PuppyPlace.ng.`,
     breed && (guide || info) ? 'Read the breed guide, compare prices,' : '',
