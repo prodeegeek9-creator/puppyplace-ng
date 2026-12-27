@@ -138,6 +138,8 @@ for (const p of pets.filter((x) => x.active !== false && x.slug)) {
   ok(page, `/pets/${p.slug}: listing not in the sitemap`);
   if (!page) continue;
   ok(types(page).includes('BreadcrumbList'), `/pets/${p.slug}: no BreadcrumbList`);
+  // Sellers are not verified (Terms, section 9), so no tick beside the name
+  ok(!/<svg/.test((/<div class="seller">([\s\S]*?)<\/div>/.exec(page.visible) || ['', '<svg'])[1]), `/pets/${p.slug}: a badge beside the seller's name`);
   const offer = page.ld.find((x) => x['@type'] === 'Product')?.offers;
   if (!Number(p.price) && p.listing_type !== 'adoption') { ok(!offer, `/pets/${p.slug}: an offer with no price`); continue; }
   ok(offer?.availability === `https://schema.org/${p.sold_at ? 'SoldOut' : 'InStock'}`, `/pets/${p.slug}: availability is ${offer?.availability}`);
