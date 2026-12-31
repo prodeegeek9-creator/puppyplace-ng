@@ -4970,7 +4970,7 @@ function petsPageJson(d) {
 // content): guides first, then pets for sale, then the shop. Everything that
 // changes is drawn in here from the real data, at each marker in index.html:
 //   <!--PP:GUIDES-->     the 6 newest blog posts, with their own date and read time
-//   <!--PP:PETS-->       3 pets for sale, featured ones first, with live prices
+//   <!--PP:PETS-->       4 pets for sale, featured ones first, with live prices
 //   <!--PP:PET-LINKS-->  links to the breed and city pages
 // The hero, shop category and community pictures are fixed files in images/home/
 // (cut from his homepage design). If the pets can't be read, that part falls
@@ -4984,7 +4984,8 @@ async function serveHome(url, env) {
   if (petsRes.status === 'rejected') console.error('home pets:', petsRes.reason && petsRes.reason.message);
   const pets = petsRes.status === 'fulfilled' ? petsRes.value.filter(p => !p.sold_at && p.slug) : [];
   const withPhoto = pets.filter(petPhoto);
-  const cards = withPhoto.slice(0, 3);
+  // 4 cards: 3 in a row on computers, 2 rows of 2 on phones (index.html hides the 4th)
+  const cards = withPhoto.slice(0, 4);
   put('<!--PP:GUIDES-->', homeGuides(getAllPosts()));
   put('<!--PP:PETS-->', homePets(cards));
   if (pets.length) put('<!--PP:PET-LINKS-->', homePetLinks(pets));
