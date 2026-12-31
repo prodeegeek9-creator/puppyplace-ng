@@ -4966,24 +4966,129 @@ function petsPageJson(d) {
 }
 
 /* ── HOME PAGE ── */
-// index.html, with what its script would only add later in the browser: pets for
-// sale, links to the breed and city pages, and the latest posts. If the pets
-// can't be read, the page goes out as it is and the script fills it.
+// index.html is a pet-care guide hub (Dec 2026, after AdSense asked for more
+// content): guides first, then pets for sale, then the shop. Everything that
+// changes is drawn in here from the real data, at each marker in index.html:
+//   <!--PP:HERO-->       three live listing photos beside the headline
+//   <!--PP:GUIDES-->     the 6 newest blog posts, with their own date and read time
+//   <!--PP:PETS-->       3 pets for sale, featured ones first, with live prices
+//   <!--PP:PET-LINKS-->  links to the breed and city pages
+//   <!--PP:SHOP-->       the shop's categories, each with one of its product photos
+// If the pets or the shop can't be read, those parts fall back to plain links
+// and the page still opens.
+const HOME_SHOP_CATS = [
+  { cat: 'Food', title: 'Pet Food', emoji: '🍖' },
+  { cat: 'Health', title: 'Health & Supplements', emoji: '💊' },
+  { cat: 'Grooming', title: 'Grooming', emoji: '🛁' },
+  { cat: 'Toy', title: 'Toys & Play', emoji: '🧸' },
+  { cat: 'Cleaning', title: 'Cleaning & Hygiene', emoji: '🧴' },
+  { cat: 'Accessories', title: 'Accessories', emoji: '🦮' },
+];
+
 async function serveHome(url, env) {
   const file = await env.ASSETS.fetch(new Request(new URL('/index.html', url.origin)));
   if (!file.ok) return file;
   let page = await file.text();
   const put = (mark, text) => { page = page.replace(mark, () => text); };
-  let pets = [];
-  try { pets = env.SUPABASE_URL ? (await getLivePets(env)).filter(p => !p.sold_at) : []; } catch (e) { console.error('home pets:', e.message); }
-  if (pets.length) {
-    put('<div id="petGrid"></div>', `<div id="petGrid">${miniPetCards(pets.filter(p => p.slug).slice(0, 8))}</div>`);
-    put('<!--PP:PET-LINKS-->', homePetLinks(pets));
-    put('/*PP:MINI-CSS*/', MINI_PETS_CSS);
-  }
-  const posts = getAllPosts().slice(0, 3);
-  put('<div class="blog-grid" id="blogGrid"></div>', `<div class="blog-grid" id="blogGrid">${posts.map(p => `<a class="blog-card" href="${esc(postPath(p))}"><div class="blog-body"><div class="blog-title">${esc(p.title)}</div><p>${esc(p.excerpt || '')}</p></div></a>`).join('')}</div>`);
+  const [petsRes, shopRes] = await Promise.allSettled([
+    env.SUPABASE_URL ? getLivePets(env) : Promise.resolve([]),
+    env.SUPABASE_URL ? homeShopPhotos(env) : Promise.resolve({}),
+  ]);
+  if (petsRes.status === 'rejected') console.error('home pets:', petsRes.reason && petsRes.reason.message);
+  const pets = petsRes.status === 'fulfilled' ? petsRes.value.filter(p => !p.sold_at && p.slug) : [];
+  const withPhoto = pets.filter(petPhoto);
+  const cards = withPhoto.slice(0, 3);
+  // The hero shows pets of a known breed, other than the cards under it when there are enough
+  const known = withPhoto.filter(p => petBreedOf(p));
+  const rest = known.filter(p => !cards.includes(p));
+  const heroPets = (rest.length >= 3 ? rest : known).slice(0, 3);
+  put('<!--PP:HERO-->', homeHero(heroPets));
+  put('<!--PP:GUIDES-->', homeGuides(getAllPosts()));
+  put('<!--PP:PETS-->', homePets(cards));
+  if (pets.length) put('<!--PP:PET-LINKS-->', homePetLinks(pets));
+  put('<!--PP:SHOP-->', homeShop(shopRes.status === 'fulfilled' ? shopRes.value : {}));
   return html(page, 200);
+}
+
+// The town of a listing ("Mowe, Ogun" → "Mowe"), as a heading would write it
+const petTown = p => { const t = String(p.location || '').split(',')[0].trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; };
+const petPhoto = p => p.image_url || (Array.isArray(p.image_urls) && p.image_urls[0]) || '';
+
+// "Male" or "Female" when the seller's words say only one of them
+function petSex(p) {
+  const s = `${p.specs || ''} ${p.name || ''}`;
+  const female = /\bfemales?\b/i.test(s);
+  const male = /\bmales?\b/i.test(s.replace(/\bfemales?\b/gi, ''));
+  return female && !male ? 'Female' : male && !female ? 'Male' : '';
+}
+
+// "Cane Corso Puppy", "Persian Kitten": the breed, and puppy or kitten when young
+function homePetTitle(p) {
+  const name = petDisplayBreed(p);
+  if (/pupp|kitten|cub/i.test(name)) return name;
+  const age = String(p.age || '').toLowerCase();
+  const m = age.match(/(\d+)\s*\+?\s*(weeks?|wks?|months?|mths?)/);
+  const young = m && (/^w/.test(m[2]) || Number(m[1]) <= 6);
+  const kind = petKindOf(p);
+  return young && kind === 'Dog' ? `${name} Puppy` : young && kind === 'Cat' ? `${name} Kitten` : name;
+}
+
+function homeHero(pets) {
+  if (!pets.length) return '<div class="hero-media hero-empty" aria-hidden="true"><span>🐾</span></div>';
+  return `<div class="hero-media n${pets.length}">${pets.map((p, i) => {
+    const title = homePetTitle(p);
+    return `<a class="hm hm-${i + 1}" href="/pets/${encodeURIComponent(p.slug)}"><img src="${esc(sizedPhoto(petPhoto(p), i ? 400 : 800))}" alt="${esc(`${title} ${p.listing_type === 'adoption' ? 'for adoption' : 'for sale'}${p.location ? ` in ${p.location}` : ''}`)}" width="${i ? 400 : 800}" height="${i ? 400 : 800}"${i ? ' loading="lazy"' : ' fetchpriority="high"'} decoding="async"/><span class="hm-cap">${esc(title)}${petTown(p) ? ` · ${esc(petTown(p))}` : ''}</span></a>`;
+  }).join('')}</div>`;
+}
+
+const homeDate = d => new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
+const ICON_CAL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+const ICON_CLOCK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+// The 6 newest posts, those with a photo first in line
+function homeGuides(posts) {
+  const pick = posts.filter(p => p.featured_image).slice(0, 6);
+  for (const p of posts) { if (pick.length >= 6) break; if (!pick.includes(p)) pick.push(p); }
+  pick.sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)));
+  return pick.map(p => {
+    const c = blogCategory(p);
+    const thumb = p.featured_image
+      ? `<img src="${esc(blogImg(p.featured_image, 600))}" alt="${esc(p.title)}" width="600" height="400" loading="lazy" decoding="async"/>`
+      : `<span class="g-emoji" style="background:${esc(p.bg_color || '#fff4ec')}">${esc(p.emoji || c.emoji)}</span>`;
+    return `<a class="guide" href="${esc(postPath(p))}"><span class="g-img">${thumb}<span class="g-cat">${esc(c.name)}</span></span><span class="g-body"><span class="g-title">${esc(p.title)}</span><span class="g-meta">${p.published_at ? `<span>${ICON_CAL}${esc(homeDate(p.published_at))}</span>` : ''}<span>${ICON_CLOCK}${esc(String(p.read_time || 5))} min read</span></span></span></a>`;
+  }).join('');
+}
+
+function homePets(pets) {
+  if (!pets.length) return '<a class="pet pet-more" href="/pets.html"><span class="pm-ico">🐾</span><b>See the pets for sale</b><span>New puppies and kittens are listed every day.</span></a>';
+  return pets.map(p => {
+    const title = homePetTitle(p);
+    const adopt = p.listing_type === 'adoption';
+    const price = adopt ? 'Free to adopt' : p.price > 0 ? naira(p.price) : 'Price on request';
+    const line = [String(p.age || '').trim(), petSex(p), petTown(p)].filter(Boolean).map(x => esc(String(x))).join(' · ');
+    return `<a class="pet" href="/pets/${encodeURIComponent(p.slug)}"><span class="p-img"><img src="${esc(sizedPhoto(petPhoto(p), 400))}" alt="${esc(`${title} ${adopt ? 'for adoption' : 'for sale'}${p.location ? ` in ${p.location}` : ''}`)}" width="400" height="400" loading="lazy" decoding="async"/><span class="p-badge">${adopt ? 'For adoption' : 'Available'}</span></span><span class="p-body"><b>${esc(title)}</b><span class="p-line">${line}</span><strong>${price}</strong></span></a>`;
+  }).join('');
+}
+
+// One product photo for each shop category (the newest product that has one)
+async function homeShopPhotos(env) {
+  const r = await sbJson(env, 'shop_products?active=eq.true&select=category,image_url&order=created_at.desc&limit=500', { edgeCache: 3600 });
+  if (!r.ok || !Array.isArray(r.body)) throw new Error(`shop ${r.status}`);
+  const out = {};
+  for (const row of r.body) {
+    if (out[row.category] || !row.image_url) continue;
+    let img = row.image_url;
+    try { const a = JSON.parse(img); if (Array.isArray(a)) img = a[0]; } catch { /* a plain address */ }
+    if (typeof img === 'string' && /^(https:\/\/|\/)/.test(img)) out[row.category] = img.replace(/([?&])width=\d+/, '$1width=400');
+  }
+  return out;
+}
+
+function homeShop(photos) {
+  return HOME_SHOP_CATS.map(c => {
+    const img = photos[c.cat];
+    return `<a class="cat" href="/shop.html?cat=${encodeURIComponent(c.cat)}"><span class="c-img">${img ? `<img src="${esc(img)}" alt="${esc(c.title)}" width="200" height="200" loading="lazy" decoding="async"/>` : `<span class="c-emoji">${c.emoji}</span>`}</span><b>${esc(c.title)}</b></a>`;
+  }).join('');
 }
 
 function homePetLinks(pets) {
