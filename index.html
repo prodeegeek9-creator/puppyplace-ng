@@ -15,14 +15,15 @@
 <meta property="og:title" content="Puppies for Sale &amp; Online Pet Store in Nigeria | PuppyPlace.ng"/>
 <meta property="og:description" content="Practical pet-care guides for Nigerian pet owners, puppies and pets for sale from sellers across Nigeria, and pet food, toys and grooming supplies delivered nationwide."/>
 <meta property="og:url" content="https://puppyplace.ng/"/>
-<meta property="og:image" content="https://puppyplace.ng/images/home/hero.jpg"/>
-<meta property="og:image:alt" content="A Cane Corso and a cat on PuppyPlace.ng"/>
+<meta property="og:image" content="https://puppyplace.ng/images/home/hero-pets.jpg"/>
+<meta property="og:image:alt" content="Dogs, a cat and other pets together on PuppyPlace.ng"/>
 <meta property="og:locale" content="en_NG"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="Puppies for Sale &amp; Online Pet Store in Nigeria | PuppyPlace.ng"/>
 <meta name="twitter:description" content="Practical pet-care guides for Nigerian pet owners, puppies and pets for sale from sellers across Nigeria, and pet food, toys and grooming supplies delivered nationwide."/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
 <style>
 /* PuppyPlace home: a pet-care guide hub (Dec 2026). The guides, pets and shop
    photos are drawn in by worker.js (serveHome) at the <!--PP:…--> markers. */
@@ -70,17 +71,18 @@ img{display:block;max-width:100%;height:auto}
 
 /* Hero */
 .hero{background:linear-gradient(90deg,#fff7f1 0%,#fff7f1 46%,#fdeee4 100%);overflow:hidden;position:relative}
-.hero-in{display:grid;grid-template-columns:1fr 1.05fr;gap:20px;align-items:center;padding-top:36px;padding-bottom:36px}
+.hero-in{display:grid;grid-template-columns:minmax(0,530px) minmax(0,1fr);gap:0;align-items:center;padding-top:36px;padding-bottom:36px}
+.hero-txt{position:relative;z-index:1}
 .eyebrow{display:inline-block;background:var(--peach2);color:#7a2e10;font-weight:800;font-size:13px;padding:5px 12px;border-radius:30px;margin-bottom:14px}
 .hero h1{font-size:clamp(32px,4.4vw,52px);line-height:1.08;font-weight:900;letter-spacing:-.02em;margin-bottom:16px}
 .hero h1 em{font-style:normal;color:var(--or)}
-.hero p.lead{font-size:17px;color:#3a3a3a;max-width:500px;margin-bottom:24px}
+.hero p.lead{font-size:17px;color:#3a3a3a;max-width:480px;margin-bottom:24px}
 .hero-btns{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:30px}
 .trust{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:26px}
 .trust div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:800;color:#2b2b2b;text-align:center}
 .trust svg{color:var(--or)}
-.hero-photo{position:relative;align-self:stretch;margin:-36px calc(-1 * max(22px,(100vw - 1180px)/2 + 22px)) -36px 0;min-height:100%}
-.hero-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 60%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16%);mask-image:linear-gradient(90deg,transparent 0,#000 16%)}
+.hero-photo{position:relative;align-self:stretch;margin:-36px calc(-1 * max(22px,(100vw - 1180px)/2 + 22px)) -36px -40px;min-height:100%}
+.hero-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:35% 55%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18%);mask-image:linear-gradient(90deg,transparent 0,#000 18%)}
 
 /* Sections */
 .sec{padding:46px 0}
@@ -178,6 +180,8 @@ img{display:block;max-width:100%;height:auto}
   .top{gap:14px}
   .cats{grid-template-columns:repeat(3,1fr)}
   .pets-row{grid-template-columns:1fr}
+  .hero-in{grid-template-columns:minmax(0,470px) minmax(0,1fr)}
+  .trust{gap:14px}
   .foot-in{grid-template-columns:repeat(3,1fr)}
   .foot-in .f-brand{grid-column:1/-1}
 }
@@ -192,8 +196,8 @@ img{display:block;max-width:100%;height:auto}
   .mnav a{display:block;padding:11px 6px;font-weight:800;border-bottom:1px solid #f4efea}
   .mnav .sub a{font-weight:700;padding-left:20px;font-size:14px;color:#3a3a3a}
   .hero-in{grid-template-columns:1fr;gap:6px;padding-top:28px;padding-bottom:0}
-  .hero-photo{margin:0 -22px;aspect-ratio:1144/708}
-  .hero-photo img{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14%);mask-image:linear-gradient(180deg,transparent 0,#000 14%)}
+  .hero-photo{margin:0 -22px;aspect-ratio:1400/788}
+  .hero-photo img{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 12%);mask-image:linear-gradient(180deg,transparent 0,#000 12%)}
   .trust{grid-template-columns:repeat(4,1fr);gap:8px}
   .trust div{font-size:12px}
   .guides{grid-template-columns:repeat(2,1fr);gap:14px}
@@ -288,7 +292,7 @@ img{display:block;max-width:100%;height:auto}
 <main>
   <section class="hero">
     <div class="wrap hero-in">
-      <div>
+      <div class="hero-txt">
         <span class="eyebrow">Nigeria’s Pet Care Hub</span>
         <h1>Everything you need to give your pet a <em>happier life.</em></h1>
         <p class="lead">Discover practical pet-care advice, find your next furry companion, and shop quality products for your pets.</p>
@@ -303,7 +307,7 @@ img{display:block;max-width:100%;height:auto}
           <div><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Trusted &amp; Local</div>
         </div>
       </div>
-      <div class="hero-photo"><img src="/images/home/hero.jpg" alt="A black Cane Corso and a grey long-haired cat lying side by side" width="1144" height="708" fetchpriority="high" decoding="async"/></div>
+      <div class="hero-photo"><img src="/images/home/hero-pets.jpg" alt="A Cane Corso, a French Bulldog, a cat, a rabbit, a guinea pig, birds, a tortoise, a hen and goldfish together on a rug" width="1400" height="788" fetchpriority="high" decoding="async"/></div>
     </div>
   </section>
 
