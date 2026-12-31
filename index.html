@@ -15,8 +15,8 @@
 <meta property="og:title" content="Puppies for Sale &amp; Online Pet Store in Nigeria | PuppyPlace.ng"/>
 <meta property="og:description" content="Practical pet-care guides for Nigerian pet owners, puppies and pets for sale from sellers across Nigeria, and pet food, toys and grooming supplies delivered nationwide."/>
 <meta property="og:url" content="https://puppyplace.ng/"/>
-<meta property="og:image" content="https://puppyplace.ng/images/pets-hero-puppy.jpg"/>
-<meta property="og:image:alt" content="A puppy on PuppyPlace.ng"/>
+<meta property="og:image" content="https://puppyplace.ng/images/home/hero.jpg"/>
+<meta property="og:image:alt" content="A Cane Corso and a cat on PuppyPlace.ng"/>
 <meta property="og:locale" content="en_NG"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="Puppies for Sale &amp; Online Pet Store in Nigeria | PuppyPlace.ng"/>
@@ -70,7 +70,7 @@ img{display:block;max-width:100%;height:auto}
 
 /* Hero */
 .hero{background:linear-gradient(90deg,#fff7f1 0%,#fff7f1 46%,#fdeee4 100%);overflow:hidden;position:relative}
-.hero-in{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;align-items:center;padding-top:44px;padding-bottom:44px}
+.hero-in{display:grid;grid-template-columns:1fr 1.05fr;gap:20px;align-items:center;padding-top:36px;padding-bottom:36px}
 .eyebrow{display:inline-block;background:var(--peach2);color:#7a2e10;font-weight:800;font-size:13px;padding:5px 12px;border-radius:30px;margin-bottom:14px}
 .hero h1{font-size:clamp(32px,4.4vw,52px);line-height:1.08;font-weight:900;letter-spacing:-.02em;margin-bottom:16px}
 .hero h1 em{font-style:normal;color:var(--or)}
@@ -79,17 +79,8 @@ img{display:block;max-width:100%;height:auto}
 .trust{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:26px}
 .trust div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:800;color:#2b2b2b;text-align:center}
 .trust svg{color:var(--or)}
-.hero-media{position:relative;display:grid;grid-template-columns:1.5fr 1fr;grid-template-rows:1fr 1fr;gap:12px;aspect-ratio:1.25;z-index:1}
-.hero-media::before{content:"";position:absolute;right:-90px;top:-60px;width:330px;height:330px;border-radius:50%;background:var(--or);z-index:-1;opacity:.95}
-.hero-media::after{content:"";position:absolute;left:-28px;bottom:-26px;width:120px;height:120px;border-radius:50%;background:var(--peach2);z-index:-1}
-.hm{position:relative;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(60,30,10,.18);background:#f3e7df}
-.hm img{width:100%;height:100%;object-fit:cover}
-.hm-1{grid-row:1/3}
-.hero-media.n1 .hm-1{grid-column:1/3}
-.hero-media.n2 .hm-2{grid-row:1/3}
-.hm-cap{position:absolute;left:10px;bottom:10px;right:10px;background:rgba(255,255,255,.92);border-radius:10px;padding:6px 10px;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hm:hover img{transform:scale(1.03)}.hm img{transition:transform .4s}
-.hero-empty{display:flex;align-items:center;justify-content:center;background:var(--peach2);border-radius:24px;font-size:90px}
+.hero-photo{position:relative;align-self:stretch;display:flex;align-items:center;margin-right:calc(-1 * max(22px,(100vw - 1180px)/2 + 22px))}
+.hero-photo img{width:100%;height:auto;aspect-ratio:1144/708;object-fit:cover;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16%);mask-image:linear-gradient(90deg,transparent 0,#000 16%)}
 
 /* Sections */
 .sec{padding:46px 0}
@@ -136,12 +127,11 @@ img{display:block;max-width:100%;height:auto}
 .home-links a span{color:var(--gray);font-weight:600;margin-left:2px}
 
 /* Shop */
-.cats{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.cats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
 .cat{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;transition:box-shadow .2s,transform .2s}
 .cat:hover{box-shadow:var(--sh);transform:translateY(-2px)}
-.c-img{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1.25;background:var(--peach);padding:12px;overflow:hidden}
-.c-img img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
-.c-emoji{font-size:50px}
+.c-img{display:block;width:100%;aspect-ratio:336/128;background:var(--peach);overflow:hidden}
+.c-img img{width:100%;height:100%;object-fit:cover}
 .cat b{font-size:14.5px;font-weight:900;padding:12px 8px}
 .cat:hover b{color:var(--or)}
 
@@ -151,8 +141,8 @@ img{display:block;max-width:100%;height:auto}
 .comm-txt{padding:40px 0;position:relative;z-index:1}
 .comm h2{font-size:clamp(24px,2.8vw,32px);font-weight:900;line-height:1.15}
 .comm p{color:#e6e0da;margin:14px 0 22px;max-width:440px}
-.comm-img{position:absolute;right:0;top:0;bottom:0;width:52%;background:url(/images/pets-hero-puppy.jpg) center/cover no-repeat}
-.comm-img::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#1b1a17 0%,rgba(27,26,23,.55) 28%,rgba(27,26,23,0) 60%)}
+.comm-img{position:absolute;right:0;top:0;bottom:0;width:58%;background:url(/images/home/community.jpg) center/cover no-repeat}
+.comm-img::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#1b1a17 0%,rgba(27,26,23,.5) 22%,rgba(27,26,23,0) 50%)}
 
 /* Newsletter */
 .nl{background:var(--peach)}
@@ -201,9 +191,9 @@ img{display:block;max-width:100%;height:auto}
   .mnav.open{display:block}
   .mnav a{display:block;padding:11px 6px;font-weight:800;border-bottom:1px solid #f4efea}
   .mnav .sub a{font-weight:700;padding-left:20px;font-size:14px;color:#3a3a3a}
-  .hero-in{grid-template-columns:1fr;gap:28px;padding-top:28px;padding-bottom:34px}
-  .hero-media{aspect-ratio:1.3}
-  .hero-media::before{width:220px;height:220px;right:-70px;top:auto;bottom:-50px}
+  .hero-in{grid-template-columns:1fr;gap:6px;padding-top:28px;padding-bottom:0}
+  .hero-photo{margin-left:-22px;margin-right:-22px}
+  .hero-photo img{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14%);mask-image:linear-gradient(180deg,transparent 0,#000 14%)}
   .trust{grid-template-columns:repeat(4,1fr);gap:8px}
   .trust div{font-size:12px}
   .guides{grid-template-columns:repeat(2,1fr);gap:14px}
@@ -219,7 +209,7 @@ img{display:block;max-width:100%;height:auto}
   .sec{padding:34px 0}
   .sec-h{flex-direction:column;align-items:flex-start;gap:14px}
   .hero p.lead{font-size:16px}
-  .hero-media{aspect-ratio:1.55}
+  .hero-photo{margin-left:-16px;margin-right:-16px}
   .ico{width:36px;height:36px}
   .hero-btns .btn{flex:1;justify-content:center;padding:12px 14px}
   .guides{grid-template-columns:1fr}
@@ -232,6 +222,8 @@ img{display:block;max-width:100%;height:auto}
   .pets{grid-template-columns:repeat(3,72%);overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin-right:-16px;padding-right:16px}
   .pet{scroll-snap-align:start}
   .cats{grid-template-columns:repeat(2,1fr);gap:10px}
+  .cat:last-child{grid-column:1/-1}
+  .cat:last-child .c-img{aspect-ratio:336/100}
   .foot-in{grid-template-columns:1fr 1fr}
 }
 </style>
@@ -311,7 +303,7 @@ img{display:block;max-width:100%;height:auto}
           <div><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Trusted &amp; Local</div>
         </div>
       </div>
-      <!--PP:HERO-->
+      <div class="hero-photo"><img src="/images/home/hero.jpg" alt="A black Cane Corso and a grey long-haired cat lying side by side" width="1144" height="708" fetchpriority="high" decoding="async"/></div>
     </div>
   </section>
 
@@ -351,12 +343,12 @@ img{display:block;max-width:100%;height:auto}
         </div>
         <a class="btn btn-ghost" href="/shop.html">Visit the Shop <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
-      <div class="cats"><!--PP:SHOP--></div>
+      <div class="cats"><a class="cat" href="/shop.html?cat=Food"><span class="c-img"><img src="/images/home/cat-food.jpg" alt="A bowl of dry pet food" width="336" height="128" loading="lazy" decoding="async"/></span><b>Pet Food</b></a><a class="cat" href="/shop.html?cat=Health"><span class="c-img"><img src="/images/home/cat-health.jpg" alt="Pet supplement bottles" width="336" height="128" loading="lazy" decoding="async"/></span><b>Health &amp; Supplements</b></a><a class="cat" href="/shop.html?cat=Grooming"><span class="c-img"><img src="/images/home/cat-grooming.jpg" alt="Pet shampoo and a grooming brush" width="336" height="128" loading="lazy" decoding="async"/></span><b>Grooming</b></a><a class="cat" href="/shop.html?cat=Toy"><span class="c-img"><img src="/images/home/cat-toys.jpg" alt="An orange rope toy" width="336" height="128" loading="lazy" decoding="async"/></span><b>Toys &amp; Play</b></a><a class="cat" href="/shop.html?cat=Cleaning"><span class="c-img"><img src="/images/home/cat-cleaning.jpg" alt="A pet-safe cleaning spray and wipes" width="336" height="128" loading="lazy" decoding="async"/></span><b>Cleaning &amp; Hygiene</b></a></div>
     </div>
   </section>
 
   <section class="comm">
-    <div class="comm-img" role="img" aria-label="A happy puppy"></div>
+    <div class="comm-img" role="img" aria-label="A smiling man hugging his black Cane Corso outdoors"></div>
     <div class="wrap comm-in">
       <div class="comm-txt">
         <h2>More from the PuppyPlace community</h2>

@@ -4969,44 +4969,25 @@ function petsPageJson(d) {
 // index.html is a pet-care guide hub (Dec 2026, after AdSense asked for more
 // content): guides first, then pets for sale, then the shop. Everything that
 // changes is drawn in here from the real data, at each marker in index.html:
-//   <!--PP:HERO-->       three live listing photos beside the headline
 //   <!--PP:GUIDES-->     the 6 newest blog posts, with their own date and read time
 //   <!--PP:PETS-->       3 pets for sale, featured ones first, with live prices
 //   <!--PP:PET-LINKS-->  links to the breed and city pages
-//   <!--PP:SHOP-->       the shop's categories, each with one of its product photos
-// If the pets or the shop can't be read, those parts fall back to plain links
-// and the page still opens.
-const HOME_SHOP_CATS = [
-  { cat: 'Food', title: 'Pet Food', emoji: '🍖' },
-  { cat: 'Health', title: 'Health & Supplements', emoji: '💊' },
-  { cat: 'Grooming', title: 'Grooming', emoji: '🛁' },
-  { cat: 'Toy', title: 'Toys & Play', emoji: '🧸' },
-  { cat: 'Cleaning', title: 'Cleaning & Hygiene', emoji: '🧴' },
-  { cat: 'Accessories', title: 'Accessories', emoji: '🦮' },
-];
-
+// The hero, shop category and community pictures are fixed files in images/home/
+// (cut from his homepage design). If the pets can't be read, that part falls
+// back to a plain link and the page still opens.
 async function serveHome(url, env) {
   const file = await env.ASSETS.fetch(new Request(new URL('/index.html', url.origin)));
   if (!file.ok) return file;
   let page = await file.text();
   const put = (mark, text) => { page = page.replace(mark, () => text); };
-  const [petsRes, shopRes] = await Promise.allSettled([
-    env.SUPABASE_URL ? getLivePets(env) : Promise.resolve([]),
-    env.SUPABASE_URL ? homeShopPhotos(env) : Promise.resolve({}),
-  ]);
+  const [petsRes] = await Promise.allSettled([env.SUPABASE_URL ? getLivePets(env) : Promise.resolve([])]);
   if (petsRes.status === 'rejected') console.error('home pets:', petsRes.reason && petsRes.reason.message);
   const pets = petsRes.status === 'fulfilled' ? petsRes.value.filter(p => !p.sold_at && p.slug) : [];
   const withPhoto = pets.filter(petPhoto);
   const cards = withPhoto.slice(0, 3);
-  // The hero shows pets of a known breed, other than the cards under it when there are enough
-  const known = withPhoto.filter(p => petBreedOf(p));
-  const rest = known.filter(p => !cards.includes(p));
-  const heroPets = (rest.length >= 3 ? rest : known).slice(0, 3);
-  put('<!--PP:HERO-->', homeHero(heroPets));
   put('<!--PP:GUIDES-->', homeGuides(getAllPosts()));
   put('<!--PP:PETS-->', homePets(cards));
   if (pets.length) put('<!--PP:PET-LINKS-->', homePetLinks(pets));
-  put('<!--PP:SHOP-->', homeShop(shopRes.status === 'fulfilled' ? shopRes.value : {}));
   return html(page, 200);
 }
 
@@ -5031,14 +5012,6 @@ function homePetTitle(p) {
   const young = m && (/^w/.test(m[2]) || Number(m[1]) <= 6);
   const kind = petKindOf(p);
   return young && kind === 'Dog' ? `${name} Puppy` : young && kind === 'Cat' ? `${name} Kitten` : name;
-}
-
-function homeHero(pets) {
-  if (!pets.length) return '<div class="hero-media hero-empty" aria-hidden="true"><span>🐾</span></div>';
-  return `<div class="hero-media n${pets.length}">${pets.map((p, i) => {
-    const title = homePetTitle(p);
-    return `<a class="hm hm-${i + 1}" href="/pets/${encodeURIComponent(p.slug)}"><img src="${esc(sizedPhoto(petPhoto(p), i ? 400 : 800))}" alt="${esc(`${title} ${p.listing_type === 'adoption' ? 'for adoption' : 'for sale'}${p.location ? ` in ${p.location}` : ''}`)}" width="${i ? 400 : 800}" height="${i ? 400 : 800}"${i ? ' loading="lazy"' : ' fetchpriority="high"'} decoding="async"/><span class="hm-cap">${esc(title)}${petTown(p) ? ` · ${esc(petTown(p))}` : ''}</span></a>`;
-  }).join('')}</div>`;
 }
 
 const homeDate = d => new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
@@ -5067,27 +5040,6 @@ function homePets(pets) {
     const price = adopt ? 'Free to adopt' : p.price > 0 ? naira(p.price) : 'Price on request';
     const line = [String(p.age || '').trim(), petSex(p), petTown(p)].filter(Boolean).map(x => esc(String(x))).join(' · ');
     return `<a class="pet" href="/pets/${encodeURIComponent(p.slug)}"><span class="p-img"><img src="${esc(sizedPhoto(petPhoto(p), 400))}" alt="${esc(`${title} ${adopt ? 'for adoption' : 'for sale'}${p.location ? ` in ${p.location}` : ''}`)}" width="400" height="400" loading="lazy" decoding="async"/><span class="p-badge">${adopt ? 'For adoption' : 'Available'}</span></span><span class="p-body"><b>${esc(title)}</b><span class="p-line">${line}</span><strong>${price}</strong></span></a>`;
-  }).join('');
-}
-
-// One product photo for each shop category (the newest product that has one)
-async function homeShopPhotos(env) {
-  const r = await sbJson(env, 'shop_products?active=eq.true&select=category,image_url&order=created_at.desc&limit=500', { edgeCache: 3600 });
-  if (!r.ok || !Array.isArray(r.body)) throw new Error(`shop ${r.status}`);
-  const out = {};
-  for (const row of r.body) {
-    if (out[row.category] || !row.image_url) continue;
-    let img = row.image_url;
-    try { const a = JSON.parse(img); if (Array.isArray(a)) img = a[0]; } catch { /* a plain address */ }
-    if (typeof img === 'string' && /^(https:\/\/|\/)/.test(img)) out[row.category] = img.replace(/([?&])width=\d+/, '$1width=400');
-  }
-  return out;
-}
-
-function homeShop(photos) {
-  return HOME_SHOP_CATS.map(c => {
-    const img = photos[c.cat];
-    return `<a class="cat" href="/shop.html?cat=${encodeURIComponent(c.cat)}"><span class="c-img">${img ? `<img src="${esc(img)}" alt="${esc(c.title)}" width="200" height="200" loading="lazy" decoding="async"/>` : `<span class="c-emoji">${c.emoji}</span>`}</span><b>${esc(c.title)}</b></a>`;
   }).join('');
 }
 
