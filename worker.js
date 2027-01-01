@@ -5166,7 +5166,7 @@ async function servePetPage(slug, env) {
     const rows = await res.json();
     if (!Array.isArray(rows)) throw new Error('pets: not a list');
     if (!rows.length) return html(petNotFoundPage(slug, await others), 404);
-    return html(renderPetPage(rows[0], await approvedGuide(rows[0].breed, env), env, await others), 200);
+    return html(renderPetPage(rows[0], await approvedGuide(rows[0].breed, env), env, await others), 200, THIN_PAGE);
   } catch (e) {
     console.error('pet page:', e.message);
     return html(petErrorPage('Failed to load pet.'), 503, RETRY_LATER);
@@ -6123,6 +6123,12 @@ async function handleBlogPosts(url, env) {
 // Sent with a 503: the page is only away for now, so search engines keep it and come back
 const RETRY_LATER = { 'Retry-After': '600', 'Cache-Control': 'no-store' };
 
+// Single pet listings and shop items stay open to buyers but out of Google's
+// index (Jan 2027, for the AdSense review): a listing holds a line or two from
+// the seller and a shop item the supplier's photos, so the site is judged by
+// its guides, breed pages and listing pages instead. Links on them still count.
+const THIN_PAGE = { 'X-Robots-Tag': 'noindex, follow' };
+
 function html(body, status, headers = {}) {
   return new Response(viaCdn(body), {
     status,
@@ -6524,17 +6530,14 @@ async function serveSitemap(env) {
 
   // Each source is fetched on its own and a failure only drops that source,
   // so one bad query never takes the whole sitemap down
-  const [posts, products, petRows, livePets] = await Promise.all([
+  const [posts, products, livePets] = await Promise.all([
     getAllPosts(),
     sitemapRows(env, 'shop_products', 'active=eq.true'),
-    sitemapRows(env, 'pets', 'active=eq.true&order=created_at.desc'),
     getLivePets(env).catch(e => { console.error('sitemap pet pages:', e.message); return []; }),
   ]);
 
   // A lastmod is only given when it is a real date of change: one that is
   // always today teaches search engines to ignore it
-  const liveBySlug = new Map(livePets.map(p => [p.slug, p]));
-  const pets = petRows.filter(p => p.slug).map(p => ({ loc: `https://puppyplace.ng/pets/${encodeURIComponent(p.slug)}`, lastmod: petChanged({ ...liveBySlug.get(p.slug), ...p }) }));
   const newestPet = newestDate(livePets.map(petChanged));
   const newestProduct = newestDate(products.map(p => p.updated_at));
   const newestPost = newestDate(posts.map(p => p.published_at));
@@ -6568,11 +6571,10 @@ async function serveSitemap(env) {
   const usedCats = new Set(posts.map(p => blogCategory(p).slug));
   const catUrls = BLOG_CATS.filter(c => usedCats.has(c.slug)).map(c => toUrl(`https://puppyplace.ng${blogCatPath(c)}`, newestDate(posts.filter(p => blogCategory(p).slug === c.slug).map(p => p.published_at))));
   const postUrls = posts.map(p => toUrl(`https://puppyplace.ng${postPath(p)}`, p.published_at ? p.published_at.slice(0, 10) : ''));
-  const productUrls = products.filter(p => p.slug).map(p => toUrl(`https://puppyplace.ng/product/${encodeURIComponent(p.slug)}.html`, p.updated_at ? p.updated_at.slice(0, 10) : ''));
-  const petUrls = pets.map(p => toUrl(p.loc, p.lastmod));
   const petPageUrls = petsSitemapPaths(livePets).map(({ path, pets: list }) => toUrl(`https://puppyplace.ng${path}`, newestDate(list.map(petChanged))));
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...staticUrls, ...catUrls, ...postUrls, ...productUrls, ...petPageUrls, ...petUrls].join('\n')}\n</urlset>`;
+  // Shop items and single pet listings are noindex (THIN_PAGE), so they are left out
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...staticUrls, ...catUrls, ...postUrls, ...petPageUrls].join('\n')}\n</urlset>`;
 
   return new Response(xml, {
     status: 200,
@@ -6864,7 +6866,7 @@ async function serveProduct(slugOrId, env) {
     }
   } catch (e) { /* non-critical */ }
 
-  return html(renderProductPage(product, related), 200);
+  return html(renderProductPage(product, related), 200, THIN_PAGE);
 }
 
 function renderVarGroups(p) {

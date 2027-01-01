@@ -133,10 +133,14 @@ ok(/noindex/.test(read(await (await get('/account.html')).text()).robots), '/acc
 // ── Structured data ──
 const home = pages.get('/');
 for (const t of ['Organization', 'WebSite']) ok(types(home).some((x) => x === t || (t === 'Organization' && /Store|Business/.test(x))), `/: no ${t} JSON-LD`);
+// Single listings and shop items open for buyers but stay out of Google (THIN_PAGE in worker.js)
+ok(!locs.some((l) => /\/pets\/[^/]+$|\/product\//.test(l)), 'a single listing or shop item is in the sitemap');
 for (const p of pets.filter((x) => x.active !== false && x.slug)) {
-  const page = pages.get(`/pets/${p.slug}`);
-  ok(page, `/pets/${p.slug}: listing not in the sitemap`);
-  if (!page) continue;
+  const res = await get(`/pets/${p.slug}`);
+  ok(res.status === 200, `/pets/${p.slug}: answers ${res.status}`);
+  if (res.status !== 200) continue;
+  ok(/noindex/i.test(res.headers.get('X-Robots-Tag') || ''), `/pets/${p.slug}: should be noindex`);
+  const page = read(await res.text());
   ok(types(page).includes('BreadcrumbList'), `/pets/${p.slug}: no BreadcrumbList`);
   // Sellers are not verified (Terms, section 9), so no tick beside the name
   ok(!/<svg/.test((/<div class="seller">([\s\S]*?)<\/div>/.exec(page.visible) || ['', '<svg'])[1]), `/pets/${p.slug}: a badge beside the seller's name`);
@@ -144,6 +148,10 @@ for (const p of pets.filter((x) => x.active !== false && x.slug)) {
   if (!Number(p.price) && p.listing_type !== 'adoption') { ok(!offer, `/pets/${p.slug}: an offer with no price`); continue; }
   ok(offer?.availability === `https://schema.org/${p.sold_at ? 'SoldOut' : 'InStock'}`, `/pets/${p.slug}: availability is ${offer?.availability}`);
   ok(Number(offer?.price) === Number(p.price || 0) && offer?.priceCurrency === 'NGN', `/pets/${p.slug}: offer price ${offer?.price}, listing ${p.price}`);
+}
+{
+  const res = await get('/product/test-dog-food.html');
+  ok(res.status === 200 && /noindex/i.test(res.headers.get('X-Robots-Tag') || ''), '/product/test-dog-food.html: should open and be noindex');
 }
 for (const [path, page] of pages) if (path.startsWith('/posts/')) ok(types(page).some((t) => /Article|BlogPosting/.test(t)), `${path}: no Article JSON-LD`);
 
