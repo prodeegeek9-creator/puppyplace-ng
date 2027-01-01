@@ -5064,8 +5064,12 @@ async function serveHome(url, env) {
   const put = (mark, text) => { page = page.replace(mark, () => text); };
   const [petsRes] = await Promise.allSettled([env.SUPABASE_URL ? getLivePets(env) : Promise.resolve([])]);
   if (petsRes.status === 'rejected') console.error('home pets:', petsRes.reason && petsRes.reason.message);
-  const pets = petsRes.status === 'fulfilled' ? petsRes.value.filter(p => !p.sold_at && p.slug) : [];
-  const withPhoto = pets.filter(petPhoto);
+  const all = petsRes.status === 'fulfilled' ? petsRes.value.filter(p => p.slug) : [];
+  const pets = all.filter(p => !p.sold_at);
+  // A pet marked sold or adopted stays in its place, with its badge, for the 30 days
+  // it stays listed: featured pets first, then the newest, sold or not
+  const byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  const withPhoto = [...all.filter(p => isFeatured(p)), ...all.filter(p => !isFeatured(p)).sort(byNewest)].filter(petPhoto);
   // 4 cards: 3 in a row on computers, 2 rows of 2 on phones (index.html hides the 4th)
   const cards = withPhoto.slice(0, 4);
   put('<!--PP:GUIDES-->', homeGuides(getAllPosts()));
@@ -5121,9 +5125,11 @@ function homePets(pets) {
   return pets.map(p => {
     const title = homePetTitle(p);
     const adopt = p.listing_type === 'adoption';
+    const sold = Boolean(p.sold_at);
+    const soldLabel = adopt ? 'Adopted' : 'Sold';
     const price = adopt ? 'Free to adopt' : p.price > 0 ? naira(p.price) : 'Price on request';
     const line = [String(p.age || '').trim(), petSex(p), petTown(p)].filter(Boolean).map(x => esc(String(x))).join(' · ');
-    return `<a class="pet" href="/pets/${encodeURIComponent(p.slug)}"><span class="p-img"><img src="${esc(sizedPhoto(petPhoto(p), 400))}" alt="${esc(`${title} ${adopt ? 'for adoption' : 'for sale'}${p.location ? ` in ${p.location}` : ''}`)}" width="400" height="400" loading="lazy" decoding="async"/><span class="p-badge">${adopt ? 'For adoption' : 'Available'}</span></span><span class="p-body"><b>${esc(title)}</b><span class="p-line">${line}</span><strong>${price}</strong></span></a>`;
+    return `<a class="pet${sold ? ' sold' : ''}" href="/pets/${encodeURIComponent(p.slug)}"><span class="p-img"><img src="${esc(sizedPhoto(petPhoto(p), 400))}" alt="${esc(`${title} ${sold ? soldLabel.toLowerCase() : adopt ? 'for adoption' : 'for sale'}${p.location ? ` in ${p.location}` : ''}`)}" width="400" height="400" loading="lazy" decoding="async"/>${sold ? `<span class="p-stamp">${soldLabel}</span>` : ''}<span class="p-badge">${sold ? soldLabel : adopt ? 'For adoption' : 'Available'}</span></span><span class="p-body"><b>${esc(title)}</b><span class="p-line">${line}</span><strong>${price}</strong></span></a>`;
   }).join('');
 }
 
