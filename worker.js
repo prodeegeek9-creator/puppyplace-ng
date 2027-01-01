@@ -5108,10 +5108,11 @@ function homeGuides(posts) {
   pick.sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)));
   return pick.map(p => {
     const c = blogCategory(p);
+    const ex = plainText(p.excerpt || p.meta_description, 170);
     const thumb = p.featured_image
       ? `<img src="${esc(blogImg(p.featured_image, 600))}" alt="${esc(p.title)}" width="600" height="400" loading="lazy" decoding="async"/>`
       : `<span class="g-emoji" style="background:${esc(p.bg_color || '#fff4ec')}">${esc(p.emoji || c.emoji)}</span>`;
-    return `<a class="guide" href="${esc(postPath(p))}"><span class="g-img">${thumb}<span class="g-cat">${esc(c.name)}</span></span><span class="g-body"><span class="g-title">${esc(p.title)}</span><span class="g-meta">${p.published_at ? `<span>${ICON_CAL}${esc(homeDate(p.published_at))}</span>` : ''}<span>${ICON_CLOCK}${esc(String(p.read_time || 5))} min read</span></span></span></a>`;
+    return `<a class="guide" href="${esc(postPath(p))}"><span class="g-img">${thumb}<span class="g-cat">${esc(c.name)}</span></span><span class="g-body"><span class="g-title">${esc(p.title)}</span>${ex ? `<span class="g-ex">${esc(ex)}</span>` : ''}<span class="g-meta">${p.published_at ? `<span>${ICON_CAL}${esc(homeDate(p.published_at))}</span>` : ''}<span>${ICON_CLOCK}${esc(String(p.read_time || 5))} min read</span></span></span></a>`;
   }).join('');
 }
 
