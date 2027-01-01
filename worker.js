@@ -1671,7 +1671,7 @@ function loginLinkPage(token, message, next = null) {
        <form method="post" action="/login-link"><input type="hidden" name="t" value="${esc(token)}"/><input type="hidden" name="next" value="${esc(to)}"/><button class="btn" type="submit">Open my ${msgs ? 'messages' : 'listings'}</button></form>`;
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="robots" content="noindex"/><title>Log in | PuppyPlace</title>
-<style>body{font-family:Nunito,system-ui,sans-serif;background:#f8f9fa;color:#1a1a18;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:16px}
+<style>body{font-family:Plus Jakarta Sans,system-ui,sans-serif;background:#f8f9fa;color:#1a1a18;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:16px}
 .card{background:#fff;border-radius:16px;padding:28px;max-width:380px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}
 h1{font-size:20px;margin:0 0 10px}p{color:#555;line-height:1.6}.btn{display:inline-block;background:#ed6436;color:#fff;border:0;border-radius:50px;padding:14px 26px;font:800 15px inherit;cursor:pointer;text-decoration:none}</style>
 </head><body><div class="card"><h1>🐾 PuppyPlace</h1>${body}</div></body></html>`, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' } });
@@ -5233,11 +5233,11 @@ function petNotFoundPage(slug = '', pets = []) {
     kind ? [petsPagePath(kind, null, false), `All ${kind.title.toLowerCase()} for sale`] : ['/dogs-for-sale.html', 'Dogs & puppies for sale'],
     ['/pets.html', 'Browse all pets'],
   ].filter(Boolean);
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Pet Not Found | PuppyPlace</title><meta name="robots" content="noindex"/><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap" rel="stylesheet"/><style>${MINI_PETS_CSS}body>div{width:100%;min-width:0}.mini-pets{max-width:760px;margin:0 auto 28px}.nf-links{display:flex;flex-wrap:wrap;gap:12px 22px;justify-content:center}body{font-family:'Nunito',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f8f9fa;text-align:center;padding:24px}h1{font-size:28px;font-weight:900;margin-bottom:12px}.nf-links a{color:#ed6436;font-weight:800}</style></head><body><div><div style="font-size:72px;margin-bottom:20px">🐾</div><h1>Pet Not Found</h1><p style="color:#868686;margin-bottom:24px">This listing is no longer on PuppyPlace. It may have been sold or taken down by the seller.</p>${like.length ? `<h2 style="font-size:20px;margin-bottom:16px">Still available</h2>${miniPetCards(like)}` : ''}<div class="nf-links">${links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</div></div></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Pet Not Found | PuppyPlace</title><meta name="robots" content="noindex"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/><style>${MINI_PETS_CSS}body>div{width:100%;min-width:0}.mini-pets{max-width:760px;margin:0 auto 28px}.nf-links{display:flex;flex-wrap:wrap;gap:12px 22px;justify-content:center}body{font-family:'Plus Jakarta Sans',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f8f9fa;text-align:center;padding:24px}h1{font-size:28px;font-weight:900;margin-bottom:12px}.nf-links a{color:#ed6436;font-weight:800}</style></head><body><div><div style="font-size:72px;margin-bottom:20px">🐾</div><h1>Pet Not Found</h1><p style="color:#868686;margin-bottom:24px">This listing is no longer on PuppyPlace. It may have been sold or taken down by the seller.</p>${like.length ? `<h2 style="font-size:20px;margin-bottom:16px">Still available</h2>${miniPetCards(like)}` : ''}<div class="nf-links">${links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</div></div></body></html>`;
 }
 
 function petErrorPage(msg) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><title>Error | PuppyPlace</title><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap" rel="stylesheet"/><style>body{font-family:'Nunito',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f8f9fa;text-align:center;padding:24px}a{color:#ed6436;font-weight:800}</style></head><body><div><h1>⚠️ ${esc(msg)}</h1><p style="color:#868686;margin-bottom:24px">Please try again later.</p><a href="/pets.html">← All Pets</a></div></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><title>Error | PuppyPlace</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/><style>body{font-family:'Plus Jakarta Sans',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f8f9fa;text-align:center;padding:24px}a{color:#ed6436;font-weight:800}</style></head><body><div><h1>⚠️ ${esc(msg)}</h1><p style="color:#868686;margin-bottom:24px">Please try again later.</p><a href="/pets.html">← All Pets</a></div></body></html>`;
 }
 
 // Social profiles shown in the pet page footer
@@ -5568,7 +5568,7 @@ ${jsonLd ? `<script type="application/ld+json">${jsonLd}</script>` : ''}
 <script type="application/ld+json">${breadcrumbLd(crumbs)}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--orange:#ed6436;--orange-d:#d9541f;--green:#1fa463;--dark:#121210;--text:#1d1d1b;--gray:#6b6f7a;--light:#f6f7f9;--border:#e8eaee;--r:14px;--shadow:0 2px 12px rgba(16,24,40,.06)}
@@ -5578,7 +5578,7 @@ button{font-family:inherit}
 svg{flex-shrink:0}
 
 .nav{background:var(--dark);padding:0 40px;height:72px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
-.nav-logo{font-family:'Nunito',sans-serif;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px}
+.nav-logo{font-family:'Plus Jakarta Sans',sans-serif;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px}
 .nav-logo span{color:var(--orange)}
 .nav-links{display:flex;align-items:center;gap:48px;position:absolute;left:50%;transform:translateX(-50%)}
 .nav-link{color:#fff;font-size:14px;font-weight:600;height:72px;display:flex;align-items:center;position:relative;transition:color .2s}
@@ -5586,7 +5586,7 @@ svg{flex-shrink:0}
 .nav-link.on::after{content:'';position:absolute;left:-10px;right:-10px;bottom:17px;height:2.5px;background:var(--orange);border-radius:2px}
 .nav-right{display:flex;align-items:center;gap:20px}
 .nav-ico{color:#fff;display:flex;padding:4px;position:relative}
-.nav-cnt{position:absolute;top:-4px;right:-6px;background:var(--orange);color:#fff;font:800 10px/17px 'Nunito',sans-serif;min-width:17px;height:17px;border-radius:9px;align-items:center;justify-content:center;padding:0 4px}
+.nav-cnt{position:absolute;top:-4px;right:-6px;background:var(--orange);color:#fff;font:800 10px/17px 'Plus Jakarta Sans',sans-serif;min-width:17px;height:17px;border-radius:9px;align-items:center;justify-content:center;padding:0 4px}
 .nav-ico:hover{color:var(--orange)}
 .nav-cta{background:var(--orange);color:#fff;font-size:14px;font-weight:600;padding:10px 18px;border-radius:50px;transition:background .2s}
 .nav-cta:hover{background:var(--orange-d)}
@@ -5657,7 +5657,7 @@ ${MINI_PETS_CSS}
 .pg-price{font-size:38px;font-weight:800;color:var(--orange);letter-spacing:-.01em;margin-bottom:14px}
 .pg-price.free{color:var(--green);font-size:32px}
 .pg-price.ask{color:var(--text);font-size:26px}
-.btn-wa,.btn-ask{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:50px;border-radius:50px;font:700 16px 'Nunito',sans-serif;border:0;cursor:pointer;transition:all .2s}
+.btn-wa,.btn-ask{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:50px;border-radius:50px;font:700 16px 'Plus Jakarta Sans',sans-serif;border:0;cursor:pointer;transition:all .2s}
 .btn-wa:disabled,.btn-ask:disabled{opacity:.6;cursor:wait}
 .cta-note{margin:-12px 0 22px;font-size:12.5px;color:#868686;text-align:center;line-height:1.5}
 .cta-note.pg-liab{margin-top:-14px}.cta-note a,.liab a{color:inherit;text-decoration:underline}
@@ -6416,11 +6416,11 @@ ${imgUrl ? `<meta name="twitter:image" content="${imgUrl}"/>` : ''}
 ])}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{height:100%}
-body{font-family:'Nunito',sans-serif;background:#f8f9fa;color:#333;min-height:100%;display:flex;flex-direction:column}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:#f8f9fa;color:#333;min-height:100%;display:flex;flex-direction:column}
 a{text-decoration:none;color:inherit}
 :root{--orange:#ed6436;--black:#0e0e0c;--gray:#868686;--light:#f1f3f5;--border:#e9ecef;--white:#fff;--r:12px;--shadow:0 4px 20px rgba(0,0,0,.06);--trans:.3s ease}
 .nav{background:#1a1a18;padding:0 40px;height:64px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;position:sticky;top:0;z-index:100}
@@ -6521,8 +6521,8 @@ ${heroHtml}
 
 function notFoundPage() {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><title>Post Not Found — PuppyPlace</title>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap" rel="stylesheet"/>
-<style>body{font-family:'Nunito',sans-serif;text-align:center;padding:100px 24px;background:#f8f9fa}h1{font-size:32px;font-weight:900;margin-bottom:12px}p{color:#868686;margin-bottom:32px}a{display:inline-block;background:#ed6436;color:#fff;border-radius:50px;padding:14px 32px;font-weight:800}</style>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>body{font-family:'Plus Jakarta Sans',sans-serif;text-align:center;padding:100px 24px;background:#f8f9fa}h1{font-size:32px;font-weight:900;margin-bottom:12px}p{color:#868686;margin-bottom:32px}a{display:inline-block;background:#ed6436;color:#fff;border-radius:50px;padding:14px 32px;font-weight:800}</style>
 </head><body><div style="font-size:72px;margin-bottom:20px">🐾</div><h1>Post Not Found</h1><p>This article doesn't exist or may have been removed.</p><a href="/blog.html">Browse All Posts</a></body></html>`;
 }
 
@@ -6982,10 +6982,10 @@ ${imgUrl ? `<meta name="twitter:image" content="${imgUrl}"/>` : ''}
 <script type="application/ld+json">${jsonLd}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Nunito',sans-serif;background:#f8f9fa;color:#333}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:#f8f9fa;color:#333}
 a{text-decoration:none;color:inherit}
 :root{--orange:#ed6436;--black:#0e0e0c;--gray:#868686;--light:#f1f3f5;--border:#e9ecef;--white:#fff;--r:12px;--shadow:0 4px 20px rgba(0,0,0,.06)}
 .nav{background:#1a1a18;padding:0 40px;height:64px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
@@ -7008,9 +7008,9 @@ a.nav-ico{text-decoration:none}
 .drawer-cnt{background:var(--orange);color:#fff;font-size:12px;font-weight:800;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .drawer-close{background:var(--light);border:none;border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:16px}
 .drawer-foot{padding:20px;border-top:1px solid var(--border)}
-.drawer-co-btn{width:100%;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:14px;font-family:'Nunito',sans-serif;font-size:15px;font-weight:800;cursor:pointer}
+.drawer-co-btn{width:100%;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:15px;font-weight:800;cursor:pointer}
 .drawer-co-btn:hover{background:#c9530a}
-.drawer-cont{width:100%;background:transparent;color:#333;border:1.5px solid var(--border);border-radius:50px;padding:12px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer;margin-top:10px}
+.drawer-cont{width:100%;background:transparent;color:#333;border:1.5px solid var(--border);border-radius:50px;padding:12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;cursor:pointer;margin-top:10px}
 /* CHECKOUT MODAL */
 .co-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:600;display:none;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)}
 .co-bg.open{display:flex}
@@ -7047,7 +7047,7 @@ a.nav-ico{text-decoration:none}
 .co-field-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .co-label{font-size:12px;font-weight:800;color:#0e0e0c;text-transform:uppercase;letter-spacing:.05em}
 .co-label span{color:var(--orange)}
-.co-input{border:1.5px solid var(--border);border-radius:var(--r);padding:12px 16px;font-family:'Nunito',sans-serif;font-size:14px;outline:none;background:var(--light)}
+.co-input{border:1.5px solid var(--border);border-radius:var(--r);padding:12px 16px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;outline:none;background:var(--light)}
 .co-input:focus{border-color:var(--orange);background:#fff}
 .co-input.error{border-color:#e74c3c}
 .co-select{appearance:none}
@@ -7068,8 +7068,8 @@ a.nav-ico{text-decoration:none}
 .co-ss-item{display:flex;gap:12px;margin-bottom:12px;font-size:14px;line-height:1.6}
 .co-ss-dot{width:24px;height:24px;border-radius:50%;background:var(--orange);color:#fff;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
 .co-footer{padding:16px 24px;border-top:1px solid var(--border);display:flex;gap:12px;flex-shrink:0}
-.co-btn-back{background:var(--light);border:none;border-radius:50px;padding:14px 24px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer}
-.co-btn-next{flex:1;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:14px;font-family:'Nunito',sans-serif;font-size:15px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
+.co-btn-back{background:var(--light);border:none;border-radius:50px;padding:14px 24px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;cursor:pointer}
+.co-btn-next{flex:1;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:15px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
 .co-btn-next:hover{background:#c9530a}
 .co-btn-next:disabled{opacity:.6;cursor:not-allowed}
 .co-spinner{width:18px;height:18px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:none}
@@ -7099,12 +7099,12 @@ a.nav-ico{text-decoration:none}
 .pi-meta-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--gray);margin-bottom:4px}
 .pi-meta-val{font-size:14px;font-weight:700;color:var(--black)}
 .pi-actions{display:flex;gap:10px;margin-bottom:12px}
-.btn-wa-page{flex:1;background:#25D366;color:#fff;border:none;border-radius:10px;height:50px;padding:0 12px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:background .2s;text-decoration:none}
+.btn-wa-page{flex:1;background:#25D366;color:#fff;border:none;border-radius:10px;height:50px;padding:0 12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:background .2s;text-decoration:none}
 .btn-wa-page:hover{background:#1ebe5d}
-.btn-cart{flex:1;background:var(--orange);color:#fff;border:none;border-radius:10px;height:50px;padding:0 12px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:background .2s}
+.btn-cart{flex:1;background:var(--orange);color:#fff;border:none;border-radius:10px;height:50px;padding:0 12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:background .2s}
 .btn-cart:hover{background:#c9530a}
 .pi-social-row{display:flex;gap:10px;margin-bottom:16px}
-.pi-soc-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border:1.5px solid var(--border);border-radius:10px;background:var(--white);font-family:'Nunito',sans-serif;font-size:13px;font-weight:800;cursor:pointer;color:var(--black);transition:all .2s}
+.pi-soc-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border:1.5px solid var(--border);border-radius:10px;background:var(--white);font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:800;cursor:pointer;color:var(--black);transition:all .2s}
 .pi-soc-btn:hover{border-color:var(--orange);color:var(--orange)}
 .breadcrumb{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gray);margin-bottom:24px}
 .breadcrumb a{color:var(--orange);font-weight:700}
@@ -7121,7 +7121,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 .pv-group{margin-bottom:16px}
 .pv-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--gray);margin-bottom:8px}
 .pv-options{display:flex;flex-wrap:wrap;gap:8px}
-.pv-opt{border:1.5px solid var(--border);border-radius:50px;padding:7px 16px;font-size:13px;font-weight:700;cursor:pointer;background:var(--white);font-family:'Nunito',sans-serif;transition:all .15s}
+.pv-opt{border:1.5px solid var(--border);border-radius:50px;padding:7px 16px;font-size:13px;font-weight:700;cursor:pointer;background:var(--white);font-family:'Plus Jakarta Sans',sans-serif;transition:all .15s}
 .pv-opt:hover{border-color:var(--orange);color:var(--orange)}
 .pv-opt.selected{border-color:var(--orange);background:var(--orange);color:#fff}
 .pv-price{display:block;font-size:11px;font-weight:800;color:var(--orange);margin-top:2px}
@@ -7145,7 +7145,7 @@ footer{background:#1a1a18;color:rgba(255,255,255,.6);padding:40px 40px 24px;marg
 /* Mobile search bar */
 .mob-search-bar{display:none;padding:10px 16px;background:#fff;border-bottom:1px solid #e9ecef;position:sticky;top:56px;z-index:99;box-shadow:0 4px 20px rgba(0,0,0,.06)}
 .mob-si{display:flex;align-items:center;background:#f1f3f5;border:1.5px solid #e9ecef;border-radius:50px;overflow:hidden}
-.mob-si input{flex:1;border:none;background:transparent;padding:10px 16px;font-family:'Nunito',sans-serif;font-size:14px;outline:none}
+.mob-si input{flex:1;border:none;background:transparent;padding:10px 16px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;outline:none}
 .mob-si button{background:#ed6436;border:none;width:50px;height:44px;display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;color:#fff}
 /* Mobile sticky Add to Cart bar */
 .mob-atc-bar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:#fff;border-top:1.5px solid #e9ecef;padding:10px 14px;align-items:center;gap:10px;box-shadow:0 -4px 24px rgba(0,0,0,.14)}
@@ -7342,7 +7342,7 @@ ${p.review_count > 0 ? `
 <div class="mob-atc-bar" id="mobAtcBar">
   <a href="https://wa.me/2348156740438?text=${encodeURIComponent('Hi! I\'m interested in ' + name + ' (' + price + ')')}" target="_blank" rel="noopener"
      style="width:46px;height:46px;background:#25D366;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;text-decoration:none;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="24" height="24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg></a>
-  <button onclick="addToCartBtn()" style="flex:1;height:46px;background:#ed6436;color:#fff;border:none;border-radius:10px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg> Add to Cart</button>
+  <button onclick="addToCartBtn()" style="flex:1;height:46px;background:#ed6436;color:#fff;border:none;border-radius:10px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg> Add to Cart</button>
 </div>
 
 <footer>
@@ -7434,7 +7434,7 @@ function renderCartDrawer(){
         varHtml+='<div style="margin-bottom:6px;"><div style="font-size:10px;color:#868686;font-weight:700;text-transform:uppercase;margin-bottom:4px;">'+escH(g.label)+'</div><div style="display:flex;flex-wrap:wrap;gap:4px;">';
         g.values.forEach(function(v){
           var isSel=v===g.selected;
-          varHtml+='<button style="border:'+(isSel?'1.5px solid #ed6436':'1px solid #e9ecef')+';border-radius:50px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;background:'+(isSel?'#ed6436':'#fff')+';color:'+(isSel?'#fff':'#333')+';font-family:Nunito,sans-serif;" onclick="changeCartVariant(&#39;'+itemCid+'&#39;,&#39;'+escH(g.label)+'&#39;,&#39;'+escH(v)+'&#39;)">'+escH(v)+'</button>';
+          varHtml+='<button style="border:'+(isSel?'1.5px solid #ed6436':'1px solid #e9ecef')+';border-radius:50px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;background:'+(isSel?'#ed6436':'#fff')+';color:'+(isSel?'#fff':'#333')+';font-family:Plus Jakarta Sans,sans-serif;" onclick="changeCartVariant(&#39;'+itemCid+'&#39;,&#39;'+escH(g.label)+'&#39;,&#39;'+escH(v)+'&#39;)">'+escH(v)+'</button>';
         });
         varHtml+='</div></div>';
       });
@@ -7550,8 +7550,8 @@ try{updateBadges();renderCartDrawer();renderWishDrawer();}catch(e){console.error
 
 function productNotFoundPage() {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><link rel="icon" type="image/png" href="https://fsrkzhknqonpjjkjwqlw.supabase.co/storage/v1/object/public/hero-images/851017C8-BF5F-41F8-96D2-8F191E7D2833.png"/><title>Product Not Found — PuppyPlace</title>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap" rel="stylesheet"/>
-<style>body{font-family:'Nunito',sans-serif;text-align:center;padding:100px 24px;background:#f8f9fa}h1{font-size:32px;font-weight:900;margin-bottom:12px}p{color:#868686;margin-bottom:32px}a{display:inline-block;background:#ed6436;color:#fff;border-radius:50px;padding:14px 32px;font-weight:800}</style>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>body{font-family:'Plus Jakarta Sans',sans-serif;text-align:center;padding:100px 24px;background:#f8f9fa}h1{font-size:32px;font-weight:900;margin-bottom:12px}p{color:#868686;margin-bottom:32px}a{display:inline-block;background:#ed6436;color:#fff;border-radius:50px;padding:14px 32px;font-weight:800}</style>
 </head><body><div style="font-size:72px;margin-bottom:20px">📦</div><h1>Product Not Found</h1><p>This product may have been removed or is no longer available.</p><a href="/shop.html">Browse All Products</a></body></html>`;
 }
 

@@ -8,15 +8,15 @@
 <title>PuppyPlace Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 /* === RESET === */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 /* On html only: on body as well, it would stop the menu and the title bar from staying in view */
 html { overflow-x: hidden; scrollbar-gutter: stable; font-size: 14px; }
-body { font-family: 'Nunito', sans-serif; background: #f8f9fa; color: #333; }
+body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f8f9fa; color: #333; }
 a { text-decoration: none; color: inherit; }
-input,select,textarea{font-family:'Nunito',sans-serif}
+input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif}
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -47,7 +47,7 @@ input,select,textarea{font-family:'Nunito',sans-serif}
 .login-label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--black);display:block;margin-bottom:6px}
 .login-input{ width:100%;border:1.5px solid var(--border);border-radius:var(--r); padding:12px 14px;font-size:14px;color:var(--black);outline:none; transition:all var(--trans);background:var(--light); }
 .login-input:focus{border-color:var(--orange);background:var(--white);box-shadow:0 0 0 3px rgba(237,100,54,.1)}
-.login-btn{ width:100%;background:var(--orange);color:#fff;border:none; border-radius:50px;padding:14px;font-family:'Nunito',sans-serif; font-size:14px;font-weight:800;cursor:pointer;transition:all var(--trans); margin-top:4px; }
+.login-btn{ width:100%;background:var(--orange);color:#fff;border:none; border-radius:50px;padding:14px;font-family:'Plus Jakarta Sans',sans-serif; font-size:14px;font-weight:800;cursor:pointer;transition:all var(--trans); margin-top:4px; }
 .login-btn:hover{background:var(--orange-d);transform:translateY(-1px);box-shadow:var(--shadow)}
 .login-err{color:var(--red);font-size:12px;font-weight:700;text-align:center;margin-top:10px;display:none}
 .login-err.show{display:block}
@@ -127,7 +127,7 @@ html:has(.dx-modal-bg.open,.form-bg.open,.blog-form-bg.open,.del-bg.open,.ilog-b
 .rt .c-ref{min-width:148px}
 .rt .c-ref .rt-name{font-size:13px}
 .rt .c-act{width:1%}
-.rt-name{background:none;border:0;padding:0;font:800 14px/1.35 'Nunito',sans-serif;color:var(--black);text-align:left;cursor:pointer}
+.rt-name{background:none;border:0;padding:0;font:800 14px/1.35 'Plus Jakarta Sans',sans-serif;color:var(--black);text-align:left;cursor:pointer}
 button.rt-name:hover{color:var(--orange-d)}
 .rt-go{color:var(--orange-d);font-size:12px;font-weight:800;margin-left:3px}
 .rt-price{font-weight:900;color:var(--black);white-space:nowrap}
@@ -180,7 +180,7 @@ button.pic{cursor:pointer}
 .form-field.full{grid-column:1/-1}
 .form-label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--black)}
 .form-label span{color:var(--orange)}
-.form-input{ border:1.5px solid var(--border);border-radius:var(--r); padding:12px 14px;font-family:'Nunito',sans-serif;font-size:14px; color:var(--black);outline:none;transition:all var(--trans);background:var(--light); }
+.form-input{ border:1.5px solid var(--border);border-radius:var(--r); padding:12px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px; color:var(--black);outline:none;transition:all var(--trans);background:var(--light); }
 .form-input:focus{border-color:var(--orange);background:var(--white);box-shadow:0 0 0 3px rgba(237,100,54,.1)}
 .form-input::placeholder{color:#bbb}
 .form-select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath fill='%236b6a66' d='M5 7L0 0h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:36px;cursor:pointer}
@@ -191,21 +191,21 @@ button.pic{cursor:pointer}
 .ep-custom{ display:flex;align-items:center;gap:12px;margin-top:12px; background:var(--white);border:1.5px solid var(--border);border-radius:var(--r);padding:10px 14px;transition:all var(--trans); }
 .ep-custom:focus-within{border-color:var(--orange);box-shadow:0 0 0 3px rgba(237,100,54,.1)}
 .ep-preview{font-size:32px;width:40px;text-align:center}
-.ep-input{border:none;background:transparent;font-family:'Nunito',sans-serif;font-size:14px;color:var(--black);outline:none;flex:1}
+.ep-input{border:none;background:transparent;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;color:var(--black);outline:none;flex:1}
 .ep-input::placeholder{color:#bbb}
 .variants-wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .variant-tag{ display:inline-flex;align-items:center;gap:6px; background:var(--white);border:1.5px solid var(--border); border-radius:50px;padding:6px 14px;font-size:13px;font-weight:700; }
 .variant-remove{background:none;border:none;cursor:pointer;color:var(--gray);font-size:14px;padding:0;line-height:1;transition:color var(--trans)}
 .variant-remove:hover{color:var(--red)}
-.variant-add-input{border:1.5px dashed var(--border);border-radius:50px;padding:6px 14px;font-family:'Nunito',sans-serif;font-size:13px;color:var(--black);outline:none;width:120px;background:transparent;transition:border-color var(--trans)}
+.variant-add-input{border:1.5px dashed var(--border);border-radius:50px;padding:6px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;color:var(--black);outline:none;width:120px;background:transparent;transition:border-color var(--trans)}
 .variant-add-input:focus{border-color:var(--orange)}
 /* Variation Groups */
 .vg-row{background:var(--light);border:1.5px solid var(--border);border-radius:var(--r);padding:14px 16px;transition:border-color var(--trans)}
 .vg-row:focus-within{border-color:var(--orange)}
 .vg-header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.vg-type-select{flex:1;border:1.5px solid var(--border);border-radius:50px;padding:7px 14px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;color:var(--black);outline:none;background:var(--white);transition:all var(--trans);appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath fill='%236b6a66' d='M5 7L0 0h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+.vg-type-select{flex:1;border:1.5px solid var(--border);border-radius:50px;padding:7px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:700;color:var(--black);outline:none;background:var(--white);transition:all var(--trans);appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath fill='%236b6a66' d='M5 7L0 0h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
 .vg-type-select:focus{border-color:var(--orange)}
-.vg-custom-label{border:1.5px solid var(--border);border-radius:50px;padding:7px 14px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;color:var(--black);outline:none;background:var(--white);flex:1;transition:all var(--trans)}
+.vg-custom-label{border:1.5px solid var(--border);border-radius:50px;padding:7px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:700;color:var(--black);outline:none;background:var(--white);flex:1;transition:all var(--trans)}
 .vg-custom-label:focus{border-color:var(--orange)}
 .vg-del{background:none;border:none;cursor:pointer;color:var(--gray);font-size:18px;padding:0;line-height:1;transition:color var(--trans);flex-shrink:0}
 .vg-del:hover{color:var(--red)}
@@ -213,9 +213,9 @@ button.pic{cursor:pointer}
 .vg-val-tag{display:inline-flex;align-items:center;gap:6px;background:var(--white);border:1.5px solid var(--border);border-radius:50px;padding:5px 12px;font-size:13px;font-weight:700}
 .vg-val-remove{background:none;border:none;cursor:pointer;color:var(--gray);font-size:12px;padding:0;line-height:1;transition:color var(--trans)}
 .vg-val-remove:hover{color:var(--red)}
-.vg-val-input{border:1.5px dashed var(--border);border-radius:50px;padding:5px 12px;font-family:'Nunito',sans-serif;font-size:13px;color:var(--black);outline:none;width:110px;background:transparent;transition:border-color var(--trans)}
+.vg-val-input{border:1.5px dashed var(--border);border-radius:50px;padding:5px 12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;color:var(--black);outline:none;width:110px;background:transparent;transition:border-color var(--trans)}
 .vg-val-input:focus{border-color:var(--orange)}
-.vg-val-price{border:none;border-left:1.5px solid var(--border);padding:0 6px;font-family:'Nunito',sans-serif;font-size:11px;font-weight:700;color:var(--orange);outline:none;background:transparent;width:76px;min-width:0}
+.vg-val-price{border:none;border-left:1.5px solid var(--border);padding:0 6px;font-family:'Plus Jakarta Sans',sans-serif;font-size:11px;font-weight:700;color:var(--orange);outline:none;background:transparent;width:76px;min-width:0}
 .vg-val-price::placeholder{color:var(--gray);font-weight:600}
 .img-thumb-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;min-height:0}
 .img-thumb{position:relative;width:88px;height:88px;border-radius:var(--rxs);overflow:hidden;flex-shrink:0;border:2px solid var(--border)}
@@ -251,9 +251,9 @@ button.pic{cursor:pointer}
 .ilog-progress{flex:1;height:6px;background:var(--border);border-radius:50px;overflow:hidden}
 .ilog-progress-bar{height:100%;background:var(--orange);border-radius:50px;transition:width .3s}
 .form-footer{padding:20px 28px;border-top:1px solid var(--border);display:flex;gap:12px;position:sticky;bottom:0;background:var(--white)}
-.form-cancel{flex:0 0 auto;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:12px 24px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:700;cursor:pointer;color:var(--black);transition:all var(--trans)}
+.form-cancel{flex:0 0 auto;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:12px 24px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:700;cursor:pointer;color:var(--black);transition:all var(--trans)}
 .form-cancel:hover{border-color:var(--black)}
-.form-save{flex:1;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Nunito',sans-serif;font-size:15px;font-weight:800;cursor:pointer;transition:background var(--trans)}
+.form-save{flex:1;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:15px;font-weight:800;cursor:pointer;transition:background var(--trans)}
 .form-save:hover{background:var(--orange-d)}
 
 /* ── DELETE CONFIRM ── */
@@ -264,9 +264,9 @@ button.pic{cursor:pointer}
 .del-title{font-size:20px;font-weight:900;margin-bottom:8px}
 .del-sub{font-size:14px;color:var(--gray);margin-bottom:28px}
 .del-btns{display:flex;gap:12px}
-.del-cancel{flex:1;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:12px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:700;cursor:pointer;transition:all var(--trans)}
+.del-cancel{flex:1;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:700;cursor:pointer;transition:all var(--trans)}
 .del-cancel:hover{border-color:var(--black)}
-.del-confirm{flex:1;background:var(--red);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer;transition:background var(--trans)}
+.del-confirm{flex:1;background:var(--red);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;cursor:pointer;transition:background var(--trans)}
 .del-confirm:hover{background:#c0392b}
 
 /* ── TOAST ── */
@@ -283,14 +283,14 @@ button.pic{cursor:pointer}
 .settings-card p{font-size:13px;color:var(--gray);margin-bottom:20px}
 .settings-field{margin-bottom:16px}
 .settings-label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--black);display:block;margin-bottom:6px}
-.settings-input{width:100%;border:1.5px solid var(--border);border-radius:var(--r);padding:12px 14px;font-family:'Nunito',sans-serif;font-size:14px;color:var(--black);outline:none;transition:all var(--trans);background:var(--light)}
+.settings-input{width:100%;border:1.5px solid var(--border);border-radius:var(--r);padding:12px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;color:var(--black);outline:none;transition:all var(--trans);background:var(--light)}
 .settings-input:focus{border-color:var(--orange);background:var(--white)}
-.settings-save{background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px 24px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer;transition:all var(--trans)}
+.settings-save{background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px 24px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;cursor:pointer;transition:all var(--trans)}
 .settings-save:hover{background:var(--orange-d);transform:translateY(-1px);box-shadow:var(--shadow)}
 .danger-zone{background:rgba(231,76,60,.03);border:1px solid rgba(231,76,60,.2);border-radius:var(--r);padding:28px;margin-top:24px}
 .danger-zone h3{color:var(--red);font-size:16px;font-weight:900;margin-bottom:6px}
 .danger-zone p{font-size:13px;color:var(--gray);margin-bottom:18px}
-.danger-btn{background:var(--red);color:#fff;border:none;border-radius:50px;padding:12px 24px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:800;cursor:pointer;transition:all var(--trans)}
+.danger-btn{background:var(--red);color:#fff;border:none;border-radius:50px;padding:12px 24px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:800;cursor:pointer;transition:all var(--trans)}
 .danger-btn:hover{background:#c0392b;transform:translateY(-1px)}
 
 /* ── BLOG FORM MODAL ── */
@@ -308,7 +308,7 @@ button.pic{cursor:pointer}
 .bf-field.full{grid-column:1/-1}
 .bf-label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--black)}
 .bf-label span{color:var(--orange)}
-.bf-input{border:1.5px solid var(--border);border-radius:var(--r);padding:12px 14px;font-family:'Nunito',sans-serif;font-size:14px;color:var(--black);outline:none;transition:all var(--trans);background:var(--light)}
+.bf-input{border:1.5px solid var(--border);border-radius:var(--r);padding:12px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;color:var(--black);outline:none;transition:all var(--trans);background:var(--light)}
 .bf-input:focus{border-color:var(--orange);background:var(--white);box-shadow:0 0 0 3px rgba(237,100,54,.1)}
 .bf-input::placeholder{color:#bbb}
 .bf-textarea{min-height:300px;resize:vertical;font-size:13px;line-height:1.7}
@@ -324,11 +324,11 @@ button.pic{cursor:pointer}
 .tox-tinymce{border-radius:var(--r)!important;border:1.5px solid var(--border)!important}
 .tox .tox-dialog-wrap{z-index:1400}
 .bf-footer{padding:20px 28px;border-top:1px solid var(--border);display:flex;gap:12px;position:sticky;bottom:0;background:var(--white)}
-.bf-cancel{flex:0 0 auto;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:12px 24px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:700;cursor:pointer;color:var(--black);transition:all var(--trans)}
+.bf-cancel{flex:0 0 auto;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:12px 24px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:700;cursor:pointer;color:var(--black);transition:all var(--trans)}
 .bf-cancel:hover{border-color:var(--black)}
-.bf-draft{flex:0 0 auto;background:var(--light);border:1.5px solid var(--border);border-radius:50px;padding:12px 24px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer;color:var(--black);transition:all var(--trans)}
+.bf-draft{flex:0 0 auto;background:var(--light);border:1.5px solid var(--border);border-radius:50px;padding:12px 24px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;cursor:pointer;color:var(--black);transition:all var(--trans)}
 .bf-draft:hover{border-color:var(--orange);color:var(--orange)}
-.bf-publish{flex:1;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Nunito',sans-serif;font-size:15px;font-weight:800;cursor:pointer;transition:background var(--trans)}
+.bf-publish{flex:1;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:15px;font-weight:800;cursor:pointer;transition:background var(--trans)}
 .bf-publish:hover{background:var(--orange-d)}
 
 /* ── HERO IMAGES PANEL ── */
@@ -340,14 +340,14 @@ button.pic{cursor:pointer}
 .hero-preview img{width:100%;height:100%;object-fit:cover;display:none}
 .hero-preview-placeholder{font-size:36px;opacity:.3}
 .hero-upload-row{display:flex;gap:8px;margin-bottom:12px}
-.hero-upload-btn{flex:1;background:var(--light);border:1.5px solid var(--border);border-radius:50px;padding:10px 14px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:800;color:var(--black);cursor:pointer;transition:all var(--trans);text-align:center}
+.hero-upload-btn{flex:1;background:var(--light);border:1.5px solid var(--border);border-radius:50px;padding:10px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:800;color:var(--black);cursor:pointer;transition:all var(--trans);text-align:center}
 .hero-upload-btn:hover{border-color:var(--orange);color:var(--orange)}
-.hero-url-input{margin-top:10px;width:100%;border:1.5px solid var(--border);border-radius:var(--r);padding:10px 14px;font-family:'Nunito',sans-serif;font-size:13px;color:var(--black);outline:none;background:var(--light);transition:all var(--trans);margin-bottom:12px}
+.hero-url-input{margin-top:10px;width:100%;border:1.5px solid var(--border);border-radius:var(--r);padding:10px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;color:var(--black);outline:none;background:var(--light);transition:all var(--trans);margin-bottom:12px}
 .hero-url-input:focus{border-color:var(--orange);background:var(--white)}
 .hero-url-input::placeholder{color:#bbb}
-.hero-save-btn{width:100%;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer;transition:all var(--trans)}
+.hero-save-btn{width:100%;background:var(--orange);color:#fff;border:none;border-radius:50px;padding:12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;cursor:pointer;transition:all var(--trans)}
 .hero-save-btn:hover{background:var(--orange-d)}
-.hero-clear-btn{width:100%;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:10px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;cursor:pointer;color:var(--gray);transition:all var(--trans);margin-top:8px}
+.hero-clear-btn{width:100%;background:transparent;border:1.5px solid var(--border);border-radius:50px;padding:10px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;color:var(--gray);transition:all var(--trans);margin-top:8px}
 .hero-clear-btn:hover{border-color:var(--red);color:var(--red)}
 
 /* ── HOMEPAGE IMG UPLOAD ── */
@@ -358,7 +358,7 @@ button.pic{cursor:pointer}
 .hp-img-preview.show { display:block; }
 .hp-upload-zone { border:2px dashed var(--border); border-radius:var(--r); padding:14px; text-align:center; cursor:pointer; transition:all var(--trans); background:var(--light); font-size:13px; color:var(--gray); font-weight:700; }
 .hp-upload-zone:hover { border-color:var(--orange); color:var(--orange); }
-.hp-url-input { width:100%; border:1.5px solid var(--border); border-radius:var(--r); padding:9px 12px; font-family:'Nunito',sans-serif; font-size:13px; color:var(--black); outline:none; transition:all var(--trans); background:var(--light); margin-top:6px; }
+.hp-url-input { width:100%; border:1.5px solid var(--border); border-radius:var(--r); padding:9px 12px; font-family:'Plus Jakarta Sans',sans-serif; font-size:13px; color:var(--black); outline:none; transition:all var(--trans); background:var(--light); margin-top:6px; }
 .hp-url-input:focus { border-color:var(--orange); background:var(--white); }
 .hp-clear-btn { background:none; border:none; color:var(--gray); font-size:12px; cursor:pointer; font-weight:700; text-decoration:underline; margin-top:4px; }
 .hp-clear-btn:hover { color:var(--red); }
@@ -378,7 +378,7 @@ button.pic{cursor:pointer}
 .sheet{width:100%;max-height:86vh;overflow-y:auto;background:var(--white);border-radius:18px 18px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom,0px));animation:fadeUp .2s ease}
 .sheet-new{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 .sheet-new>*{justify-content:center;text-align:center}
-.sheet-a{display:flex;align-items:center;gap:14px;width:100%;padding:14px 8px;border:0;border-bottom:1px solid var(--border);background:none;font:800 15px/1.2 'Nunito',sans-serif;color:var(--black);text-align:left;cursor:pointer}
+.sheet-a{display:flex;align-items:center;gap:14px;width:100%;padding:14px 8px;border:0;border-bottom:1px solid var(--border);background:none;font:800 15px/1.2 'Plus Jakarta Sans',sans-serif;color:var(--black);text-align:left;cursor:pointer}
 .sheet-a:last-child{border-bottom:0}
 .sheet-a.on{color:var(--orange-d)}
 .sheet-a>i{font-style:normal;font-size:20px;width:26px;text-align:center}
@@ -435,7 +435,7 @@ button.pic{cursor:pointer}
 .dx-row>span+span{flex-shrink:0;color:var(--black);white-space:nowrap}
 .dx-row small{font-weight:600;color:var(--gray);margin-left:6px;white-space:nowrap}
 .dx-row a:hover{color:var(--orange-d);text-decoration:underline}
-.dx-more{display:block;background:none;border:0;padding:6px 10px 0;font:800 12px/1.4 'Nunito',sans-serif;color:var(--orange-d);cursor:pointer}
+.dx-more{display:block;background:none;border:0;padding:6px 10px 0;font:800 12px/1.4 'Plus Jakarta Sans',sans-serif;color:var(--orange-d);cursor:pointer}
 .dx-empty{font-size:13px;color:var(--gray);padding:6px 2px;line-height:1.55}
 
 /* Bars by day or by hour: one colour, a light grid, the number on hover, tap or the arrow keys */
@@ -1307,7 +1307,7 @@ button.pic{cursor:pointer}
         <div class="form-field full">
           <label class="form-label">Product Variations <span style="color:var(--gray);font-weight:600;text-transform:none">(Size, Color, Weight…)</span></label>
           <div id="varGroupsList" style="display:flex;flex-direction:column;gap:12px;margin-bottom:10px;"></div>
-          <button type="button" onclick="addVarGroup()" style="display:inline-flex;align-items:center;gap:8px;background:transparent;border:1.5px dashed var(--border);border-radius:50px;padding:8px 18px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;color:var(--gray);cursor:pointer;transition:all var(--trans);" onmouseover="this.style.borderColor='var(--orange)';this.style.color='var(--orange)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--gray)'">+ Add Variation Group</button>
+          <button type="button" onclick="addVarGroup()" style="display:inline-flex;align-items:center;gap:8px;background:transparent;border:1.5px dashed var(--border);border-radius:50px;padding:8px 18px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:700;color:var(--gray);cursor:pointer;transition:all var(--trans);" onmouseover="this.style.borderColor='var(--orange)';this.style.color='var(--orange)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--gray)'">+ Add Variation Group</button>
           <div class="form-hint" style="margin-top:8px">e.g. Size → S, M, L &nbsp;|&nbsp; Color → Red, Blue &nbsp;|&nbsp; Weight → 2kg, 5kg</div>
         </div>
       </div>
@@ -3334,7 +3334,7 @@ function initBlogEditor() {
     plugins: 'lists link image table code autolink wordcount',
     toolbar: 'blocks | bold italic | bullist numlist | link image table blockquote | removeformat | code',
     block_formats: 'Paragraph=p; Heading 2=h2; Heading 3=h3; Heading 4=h4',
-    content_style: "body{font-family:Nunito,Arial,sans-serif;font-size:16px;line-height:1.8;color:#444} h2,h3,h4{color:#0e0e0c} img{max-width:100%;height:auto}",
+    content_style: "body{font-family:Plus Jakarta Sans,Arial,sans-serif;font-size:16px;line-height:1.8;color:#444} h2,h3,h4{color:#0e0e0c} img{max-width:100%;height:auto}",
     link_default_target: '',
     image_caption: false,
     images_file_types: 'jpeg,jpg,png,webp,gif,avif',
