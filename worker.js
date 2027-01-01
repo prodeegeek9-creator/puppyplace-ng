@@ -1373,6 +1373,60 @@ async function sbJson(env, path, init = {}) {
   return { ok: res.ok, status: res.status, body };
 }
 
+/* ── SAVED LISTS (Supabase limits) ─────────────────────────────────────
+ * The pets list (~150 KB) and the shop list (~100 KB) are read on most pages.
+ * Cloudflare's normal cache is per location, so Supabase was asked for them
+ * over a thousand times a day, which uses up the free plan's 5 GB of egress.
+ * Now the last good copy is saved in R2 (the VIDEOS binding, under
+ * snapshots/) and shared by every location: Supabase is asked at most once
+ * per SAVED_LIST_SECONDS for each list. If Supabase refuses (for example a
+ * 402 when the plan's limit is reached) or is down, the saved copy is used
+ * however old it is, so the pages keep showing listings.
+ */
+const SAVED_LIST_SECONDS = 600;
+const SAVED_LIST_PREFIX = 'snapshots/';
+const savedListMemory = new Map(); // this Worker copy's own last read: key → { at, rows }
+
+async function savedList(env, key, load) {
+  const now = Date.now();
+  const mem = savedListMemory.get(key);
+  if (mem && now - mem.at < 60e3) return mem.rows;
+  const name = `${SAVED_LIST_PREFIX}${key}.json`;
+  let saved = null, savedAt = 0;
+  if (env.VIDEOS) {
+    try {
+      const obj = await env.VIDEOS.get(name);
+      if (obj) {
+        savedAt = Number(obj.customMetadata?.savedAt) || obj.uploaded.getTime();
+        saved = await obj.json();
+      }
+    } catch (e) { console.error(`saved list ${key} read:`, e?.message ?? e); }
+  }
+  if (Array.isArray(saved) && now - savedAt < SAVED_LIST_SECONDS * 1000) {
+    savedListMemory.set(key, { at: now, rows: saved });
+    return saved;
+  }
+  try {
+    const rows = await load();
+    if (!Array.isArray(rows)) throw new Error('not a list');
+    savedListMemory.set(key, { at: now, rows });
+    if (env.VIDEOS) {
+      await env.VIDEOS.put(name, JSON.stringify(rows), {
+        httpMetadata: { contentType: 'application/json' },
+        customMetadata: { savedAt: String(now) },
+      }).catch((e) => console.error(`saved list ${key} write:`, e?.message ?? e));
+    }
+    return rows;
+  } catch (e) {
+    if (Array.isArray(saved)) {
+      console.error(`saved list ${key}: Supabase failed (${e?.message ?? e}), using the copy from ${new Date(savedAt).toISOString()}`);
+      savedListMemory.set(key, { at: now, rows: saved });
+      return saved;
+    }
+    throw e;
+  }
+}
+
 /* ── SOLD PETS ─────────────────────────────────────────────────────────────
  * A seller (My listings) or the admin marks a pet sold: it stays on the site,
  * stamped SOLD (ADOPTED for an adoption) and greyed out, after the pets still
@@ -3704,8 +3758,10 @@ async function deleteOldR2Videos(env, cutoff) {
   let deleted = 0, bytes = 0, kept = 0, cursor;
   do {
     const page = await env.VIDEOS.list({ cursor, limit: 1000 });
-    const old = page.objects.filter((o) => o.uploaded.getTime() < cutoff);
-    kept += page.objects.length - old.length;
+    // Saved lists (snapshots/) are not videos: they must survive a long Supabase outage
+    const videos = page.objects.filter((o) => !o.key.startsWith(SAVED_LIST_PREFIX));
+    const old = videos.filter((o) => o.uploaded.getTime() < cutoff);
+    kept += videos.length - old.length;
     if (old.length) {
       await env.VIDEOS.delete(old.map((o) => o.key));
       deleted += old.length;
@@ -4414,9 +4470,12 @@ function matchBreedPage(pathname) {
 }
 
 async function getLivePets(env) {
-  const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&select=${PET_LIST_FIELDS},created_at`, { edgeCache: EDGE_READ_SECONDS });
-  if (!r.ok) throw new Error(`pets ${r.status}`);
-  return Array.isArray(r.body) ? availableFirst(r.body) : [];
+  const rows = await savedList(env, 'live-pets', async () => {
+    const r = await petsJson(env, `pets?active=eq.true&order=created_at.desc&select=${PET_LIST_FIELDS},created_at`);
+    if (!r.ok) throw new Error(`pets ${r.status}`);
+    return Array.isArray(r.body) ? r.body : [];
+  });
+  return availableFirst(rows);
 }
 
 function petsInPage(pets, kind, city, adoption, breed = null) {
@@ -6126,13 +6185,15 @@ function injectAlsoRead(content) {
 
 async function getShopProducts(env) {
   if (!env.SUPABASE_URL) return [];
-  const res = await edgeRead(
-    `${env.SUPABASE_URL}/rest/v1/shop_products?active=eq.true&select=id,name,slug,category,pet_type,image_url,price,emoji&limit=500`,
-    sbPublicHeaders(env)
-  );
-  if (!res.ok) return [];
-  const rows = await res.json();
-  return Array.isArray(rows) ? rows : [];
+  return savedList(env, 'shop-products', async () => {
+    const res = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/shop_products?active=eq.true&select=id,name,slug,category,pet_type,image_url,price,emoji&limit=500`,
+      { headers: sbPublicHeaders(env) }
+    );
+    if (!res.ok) throw new Error(`shop_products ${res.status}`);
+    const rows = await res.json();
+    return Array.isArray(rows) ? rows : [];
+  }).catch(() => []);
 }
 
 // Shop category a post is about, judged from its title, keyword and category

@@ -42,6 +42,24 @@ function rowsFor(tables, url) {
 }
 
 /** @returns {Promise<{get: (path: string) => Promise<Response>, state: {down: boolean}}>} */
+// Cloudflare R2 kept in memory: just the calls worker.js makes
+function fakeR2() {
+  const files = new Map();
+  return {
+    async get(key) {
+      const f = files.get(key);
+      if (!f) return null;
+      return { key, uploaded: f.uploaded, customMetadata: f.customMetadata, size: f.text.length, json: async () => JSON.parse(f.text), text: async () => f.text };
+    },
+    async put(key, body, opts = {}) {
+      files.set(key, { text: String(body), uploaded: new Date(), customMetadata: opts.customMetadata || {} });
+      return { key, size: String(body).length };
+    },
+    async list() { return { objects: [...files].map(([key, f]) => ({ key, uploaded: f.uploaded, size: f.text.length })), truncated: false }; },
+    async delete(keys) { for (const k of [].concat(keys)) files.delete(k); },
+  };
+}
+
 export async function startWorker(tables) {
   const state = { down: false };
   globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
@@ -53,6 +71,7 @@ export async function startWorker(tables) {
   const worker = (await import('../worker.js')).default;
   const env = {
     SUPABASE_URL: DB, SUPABASE_ANON: 'anon', SUPABASE_SERVICE_KEY: 'service',
+    VIDEOS: fakeR2(),
     ASSETS: { fetch: async (r) => asset(new URL(typeof r === 'string' ? r : r.url).pathname) || new Response('Not found', { status: 404 }) },
   };
   const ctx = { waitUntil: (p) => { Promise.resolve(p).catch(() => {}); }, passThroughOnException() {} };

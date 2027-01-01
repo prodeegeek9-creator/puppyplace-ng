@@ -161,11 +161,17 @@ if (!real) {
 
 // ── A database outage must not look like removed pages ──
 state.down = true;
-for (const path of ['/dogs-for-sale.html', `/pets/${pets[0].slug}`, '/product/test-dog-food.html']) {
+for (const path of [`/pets/${pets[0].slug}`, '/product/test-dog-food.html']) {
   const res = await get(path);
   ok(res.status === 503 && res.headers.get('Retry-After'), `${path}: ${res.status} during an outage, should be 503 with Retry-After`);
 }
 ok((await get('/')).status === 200, '/: should still open during an outage');
+// Listings pages keep showing the last saved pets list (R2) while Supabase is down or refusing
+{
+  const res = await get('/dogs-for-sale.html');
+  const page = res.status === 200 ? read(await res.text()) : null;
+  ok(page && !/noindex/.test(page.robots || ''), `/dogs-for-sale.html: ${res.status} during an outage, should show the saved listings`);
+}
 
 console.log(`${checks - fails.length} of ${checks} checks passed on ${pages.size} pages and ${linked.size} internal links`);
 if (fails.length) { console.log(fails.map((f) => `  ✗ ${f}`).join('\n')); process.exit(1); }
