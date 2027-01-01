@@ -608,8 +608,14 @@ function render() {
       : (isPresetOnly() ? PRESET.emptyHtml : '<div class="pet-grid-empty"><div class="ico">🐾</div><div>No pets match your filters.</div><a class="sell-pill" href="/sell-my-dog.html">🐶 Selling a dog? List it free →</a></div>');
     return;
   }
-  // Featured pets first, sold ones last, whatever the sort.
-  pets = [...pets.filter(p => isFeatured(p)), ...pets.filter(p => !p.sold_at && !isFeatured(p)), ...pets.filter(p => p.sold_at)];
+  // Featured pets first. Sorted by newest, a pet marked sold or adopted keeps its
+  // place, stamped, for the 30 days it stays listed; sorted by price, sold ones go last.
+  if (state.sort === 'newest') {
+    const newest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    pets = [...pets.filter(p => isFeatured(p)), ...pets.filter(p => !isFeatured(p)).sort(newest)];
+  } else {
+    pets = [...pets.filter(p => isFeatured(p)), ...pets.filter(p => !p.sold_at && !isFeatured(p)), ...pets.filter(p => p.sold_at)];
+  }
   grid.innerHTML = pets.map(p => renderPetCard(p, _saved.includes(p.id))).join('');
 }
 

@@ -1484,6 +1484,11 @@ const availableFirst = (pets) => [
   ...pets.filter((p) => p.sold_at),
 ];
 const soldWord = (p) => (p?.listing_type === 'adoption' ? 'adopted' : 'sold');
+// For the pets pages sorted by newest: featured pets first, then every pet by the
+// date it was listed. A pet marked sold or adopted keeps its place, stamped, for
+// the 30 days it stays listed, so buyers can see it went.
+const byNewestListed = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+const featuredThenNewest = (pets) => [...pets.filter((p) => isFeatured(p)), ...pets.filter((p) => !isFeatured(p)).sort(byNewestListed)];
 
 // Sets or clears sold_at on one pet: { ok } or { error, status }.
 async function setSold(env, petId, sold) {
@@ -4785,7 +4790,7 @@ async function servePetsPage(page, env, asData = false) {
 
   // ── Listings ──
   const emptyHtml = `<div class="pet-grid-empty"><div class="ico">${kind.emoji || '🐾'}</div><div>${failed ? 'We couldn’t load the pets just now. Please refresh the page.' : `No ${esc(many)} ${adoption ? 'for adoption' : 'listed'} ${esc(inPlace)} yet. Check back soon!`}</div>${!failed && breed ? `<a class="sell-pill" href="${petsPagePath(kind, null, false)}">See all ${esc(kind.title.toLowerCase())} in Nigeria →</a>` : !failed && !isMain ? `<a class="sell-pill" href="/pets.html">See all pets in Nigeria →</a>` : ''}</div>`;
-  const grid = shown.length ? shown.map((p, i) => renderPetCard(p, false, i < 4)).join('\n') : emptyHtml;
+  const grid = shown.length ? featuredThenNewest(shown).map((p, i) => renderPetCard(p, false, i < 4)).join('\n') : emptyHtml;
   const gridTitle = count ? `${countWords} ${forWhat} ${inPlace}` : `${topTitle} ${inPlace}`;
 
   // ── Text for buyers and sellers ──
