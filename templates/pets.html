@@ -24,7 +24,8 @@
 <link rel="preload" as="image" href="/images/pets-hero-puppy.jpg"/>
 <link rel="modulepreload" href="/pet-cards.js"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--orange:#ed6436;--orange-d:#d9541f;--green:#1fa463;--black:#141412;--dark:#121210;--text:#1d1d1b;--gray:#7a7d85;--light:#f6f7f9;--border:#e8eaee;--white:#fff;--r:14px;--shadow:0 2px 10px rgba(16,24,40,.06);--shadow2:0 12px 32px rgba(16,24,40,.12);--trans:.25s ease}
@@ -35,7 +36,7 @@ svg{flex-shrink:0}
 
 /* ── NAV ── */
 .nav{background:var(--dark);padding:0 62px;height:68px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;border-bottom:1px solid rgba(255,255,255,.06)}
-.nav-logo{font-family:'Nunito',sans-serif;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px}
+.nav-logo{font-family:'Plus Jakarta Sans',sans-serif;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px}
 .nav-logo span{color:var(--orange)}
 .nav-links{display:flex;align-items:center;gap:48px;position:absolute;left:50%;transform:translateX(-50%)}
 .nav-link{color:#fff;font-size:14px;font-weight:500;height:68px;display:flex;align-items:center;position:relative;transition:color var(--trans)}
@@ -196,6 +197,15 @@ svg{flex-shrink:0}
 .seo-links a{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text);background:var(--light);border:1px solid var(--border);border-radius:50px;padding:7px 14px;transition:all var(--trans)}
 .seo-links a:hover{border-color:var(--orange);color:var(--orange)}
 .seo-links a span{color:var(--gray);font-weight:500}
+.crumbs{font-size:13px;color:var(--gray);padding-top:16px}
+.crumbs a:hover{color:var(--orange)}
+.price-table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:8px}
+.price-table th,.price-table td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--border);font-weight:500}
+.price-table thead th{font-size:12px;font-weight:700;color:var(--gray)}
+.price-table tbody a{color:var(--orange);font-weight:600}
+.seo-card p.price-note{font-size:12.5px;color:var(--gray)}
+.seo-guides{padding-left:18px;font-size:14px;line-height:1.8}
+.seo-guides a{color:var(--orange);font-weight:600}
 .faq{grid-column:1/-1}
 /* Breed guide on breed pages */
 .breed-guide{background:#fff;border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:28px 30px;margin:-30px 0 24px;scroll-margin-top:84px}
@@ -370,6 +380,7 @@ svg{flex-shrink:0}
 </header>
 
 <div class="wrap">
+{{CRUMBS}}
   <div class="toolbar">
     <nav class="pills" id="pills" aria-label="Pet types">
 {{PILLS}}
@@ -597,8 +608,14 @@ function render() {
       : (isPresetOnly() ? PRESET.emptyHtml : '<div class="pet-grid-empty"><div class="ico">🐾</div><div>No pets match your filters.</div><a class="sell-pill" href="/sell-my-dog.html">🐶 Selling a dog? List it free →</a></div>');
     return;
   }
-  // Featured pets first, sold ones last, whatever the sort.
-  pets = [...pets.filter(p => isFeatured(p)), ...pets.filter(p => !p.sold_at && !isFeatured(p)), ...pets.filter(p => p.sold_at)];
+  // Featured pets first. Sorted by newest, a pet marked sold or adopted keeps its
+  // place, stamped, for the 30 days it stays listed; sorted by price, sold ones go last.
+  if (state.sort === 'newest') {
+    const newest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    pets = [...pets.filter(p => isFeatured(p)), ...pets.filter(p => !isFeatured(p)).sort(newest)];
+  } else {
+    pets = [...pets.filter(p => isFeatured(p)), ...pets.filter(p => !p.sold_at && !isFeatured(p)), ...pets.filter(p => p.sold_at)];
+  }
   grid.innerHTML = pets.map(p => renderPetCard(p, _saved.includes(p.id))).join('');
 }
 

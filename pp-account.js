@@ -37,14 +37,14 @@
     ':root{--pp-tab-h:64px}' +
     '.pp-tabbar,.pp-msg{display:none}' +
     '@media (max-width:768px){' +
-      '.pp-tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:9990;background:#fff;border-top:1px solid #ececec;box-shadow:0 -4px 18px rgba(0,0,0,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom));font-family:Nunito,system-ui,sans-serif}' +
+      '.pp-tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:9990;background:#fff;border-top:1px solid #ececec;box-shadow:0 -4px 18px rgba(0,0,0,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom));font-family:Plus Jakarta Sans,system-ui,sans-serif}' +
       // The basket, the menu and the checkout reach the bottom of the screen: their buttons were under the bar
       'body:has(.drawer.open,.mob-nav.open,.co-bg.open) .pp-tabbar{display:none}' +
-      '.pp-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-height:50px;font:700 11px Nunito,system-ui,sans-serif;color:#6b6b6b;text-decoration:none;background:none;border:0;padding:2px 0;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+      '.pp-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-height:50px;font:700 11px Plus Jakarta Sans,system-ui,sans-serif;color:#6b6b6b;text-decoration:none;background:none;border:0;padding:2px 0;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
       '.pp-tab.on{color:#ed6436}' +
       '.pp-tab.sell .pp-ti{width:48px;height:48px;border-radius:50%;background:#ed6436;color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-22px;box-shadow:0 6px 16px rgba(237,100,54,.4);border:3px solid #fff}' +
       '.pp-tab.sell .pp-ti svg{width:24px;height:24px}' +
-      '.pp-tab .cnt,.pp-msg .cnt{position:absolute;top:0;left:50%;margin-left:6px;min-width:17px;height:17px;border-radius:9px;background:#ed6436;color:#fff;font:800 10px Nunito,system-ui,sans-serif;display:none;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff}' +
+      '.pp-tab .cnt,.pp-msg .cnt{position:absolute;top:0;left:50%;margin-left:6px;min-width:17px;height:17px;border-radius:9px;background:#ed6436;color:#fff;font:800 10px Plus Jakarta Sans,system-ui,sans-serif;display:none;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff}' +
       '.pp-tab.pp-in .pp-ti{position:relative}.pp-tab.pp-in .pp-ti::after{content:"";position:absolute;right:-3px;bottom:0;width:8px;height:8px;border-radius:50%;background:#22c35e;box-shadow:0 0 0 2px #fff}' +
       '.pp-tab [data-pp-account-label]{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
       'body{padding-bottom:calc(var(--pp-tab-h) + env(safe-area-inset-bottom))!important}' +
@@ -139,18 +139,18 @@
 
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var css =
-    '.pp-acct-btn{display:inline-flex;align-items:center;gap:6px;background:none;border:1.5px solid #e9ecef;border-radius:50px;padding:7px 14px;font:800 13px Nunito,system-ui,sans-serif;color:inherit;cursor:pointer;white-space:nowrap}' +
+    '.pp-acct-btn{display:inline-flex;align-items:center;gap:6px;background:none;border:1.5px solid #e9ecef;border-radius:50px;padding:7px 14px;font:800 13px Plus Jakarta Sans,system-ui,sans-serif;color:inherit;cursor:pointer;white-space:nowrap}' +
     '.pp-acct-btn:hover{border-color:#ed6436;color:#ed6436}' +
     // Only clears the browser's button look: the page's own .nav-ico and .mob-ico rules come first.
     ':where(button.nav-ico[data-pp-account],button.mob-ico[data-pp-account]){background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0;position:relative}' +
     '[data-pp-account].pp-in.nav-ico::after,[data-pp-account].pp-in.mob-ico::after{content:"";position:absolute;right:2px;bottom:2px;width:8px;height:8px;border-radius:50%;background:#22c35e;box-shadow:0 0 0 2px #fff}' +
-    '.ppm{position:absolute;z-index:9998;background:#fff;color:#1a1a18;border:1px solid #e9ecef;border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.16);min-width:230px;padding:8px;font-family:Nunito,system-ui,sans-serif}' +
+    '.ppm{position:absolute;z-index:9998;background:#fff;color:#1a1a18;border:1px solid #e9ecef;border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.16);min-width:230px;padding:8px;font-family:Plus Jakarta Sans,system-ui,sans-serif}' +
     '.ppm-who{padding:10px 12px 12px;border-bottom:1px solid #f1f3f5;margin-bottom:6px}' +
     '.ppm-who b{display:block;font-size:15px;font-weight:900}.ppm-who span{font-size:12px;color:#6b6b6b}' +
-    '.ppm a,.ppm button{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:10px 12px;border:0;background:none;border-radius:10px;font:700 14px Nunito,system-ui,sans-serif;color:#1a1a18;text-decoration:none;cursor:pointer;text-align:left}' +
+    '.ppm a,.ppm button{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:10px 12px;border:0;background:none;border-radius:10px;font:700 14px Plus Jakarta Sans,system-ui,sans-serif;color:#1a1a18;text-decoration:none;cursor:pointer;text-align:left}' +
     '.ppm a:hover,.ppm button:hover{background:#fdf1ec;color:#ed6436}' +
     '.ppm .ppm-n{margin-left:auto;font-size:11px;font-weight:800;color:#6b6b6b}' +
-    '.pp-owner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fdf1ec;border:1px solid #f8d3c4;border-radius:12px;padding:12px 16px;margin:0 0 16px;font:700 14px Nunito,system-ui,sans-serif;color:#1a1a18}' +
+    '.pp-owner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fdf1ec;border:1px solid #f8d3c4;border-radius:12px;padding:12px 16px;margin:0 0 16px;font:700 14px Plus Jakarta Sans,system-ui,sans-serif;color:#1a1a18}' +
     '.pp-owner b{margin-right:auto}' +
     '.pp-owner a{background:#ed6436;color:#fff;border-radius:50px;padding:8px 16px;font-weight:800;font-size:13px;text-decoration:none}' +
     '.pp-owner a.ghost{background:#fff;color:#ed6436;border:1.5px solid #ed6436}';

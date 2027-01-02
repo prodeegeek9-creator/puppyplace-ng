@@ -12,7 +12,7 @@
   var A = window.ppAuth;
   var comments = [];
 
-  var css = '.ppcm{max-width:760px;margin:0 auto;padding:8px 24px 48px;font-family:Nunito,system-ui,sans-serif;color:#1a1a18}' +
+  var css = '.ppcm{max-width:760px;margin:0 auto;padding:8px 24px 48px;font-family:Plus Jakarta Sans,system-ui,sans-serif;color:#1a1a18}' +
     '.ppcm h2{font-size:22px;font-weight:900;margin:0 0 6px}.ppcm .ppcm-sub{font-size:14px;color:#6b6b6b;margin:0 0 20px;line-height:1.6}' +
     '.ppcm-list{display:flex;flex-direction:column;gap:14px;margin:0 0 24px;padding:0;list-style:none}' +
     '.ppcm-item{background:#fff;border:1.5px solid #e9ecef;border-radius:14px;padding:14px 16px}' +
@@ -24,10 +24,10 @@
     '.ppcm-empty{color:#6b6b6b;font-size:15px;margin:0 0 20px}' +
     '.ppcm form{background:#f8f9fa;border-radius:14px;padding:16px}' +
     '.ppcm label{display:block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:0 0 8px}' +
-    '.ppcm textarea{width:100%;box-sizing:border-box;min-height:100px;border:1.5px solid #e9ecef;border-radius:10px;padding:12px 14px;font:600 15px Nunito,system-ui,sans-serif;color:#0e0e0c;background:#fff;resize:vertical;outline:none}' +
+    '.ppcm textarea{width:100%;box-sizing:border-box;min-height:100px;border:1.5px solid #e9ecef;border-radius:10px;padding:12px 14px;font:600 15px Plus Jakarta Sans,system-ui,sans-serif;color:#0e0e0c;background:#fff;resize:vertical;outline:none}' +
     '.ppcm textarea:focus{border-color:#ed6436}' +
     '.ppcm-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;flex-wrap:wrap}' +
-    '.ppcm-go{background:#ed6436;color:#fff;border:0;border-radius:50px;padding:12px 24px;font:800 15px Nunito,system-ui,sans-serif;cursor:pointer}.ppcm-go:disabled{opacity:.6;cursor:wait}' +
+    '.ppcm-go{background:#ed6436;color:#fff;border:0;border-radius:50px;padding:12px 24px;font:800 15px Plus Jakarta Sans,system-ui,sans-serif;cursor:pointer}.ppcm-go:disabled{opacity:.6;cursor:wait}' +
     '.ppcm-count{font-size:12px;color:#8a8a85}' +
     '.ppcm-msg{font-size:13px;font-weight:700;margin-top:10px;line-height:1.5}.ppcm-msg.err{color:#d63c2f}.ppcm-msg.ok{color:#1e9e57}' +
     '@media(max-width:600px){.ppcm{padding:8px 20px 40px}}';

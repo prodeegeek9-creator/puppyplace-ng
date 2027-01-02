@@ -79,3 +79,9 @@ starts with an HTML tag is kept as raw HTML, for anything else.
 `node scripts/import-blog.mjs export.json --images` turns an export of the old
 `blog_posts` table into files here, skipping retired slugs and keeping files
 that already exist. See the top of that script.
+
+## Checking the site's SEO
+
+`node scripts/build-blog.mjs && node scripts/seo-test.mjs` runs the site with made-up listings and checks every page in the sitemap: titles, descriptions, canonicals, one `h1`, structured data, redirects, sold and removed pets, internal links, and that a database outage answers 503 and not 404. GitHub runs it on every pull request that changes a page.
+
+In a post, link to other posts as `/posts/<slug>.html`. A link to a post that does not exist is shown as plain text.

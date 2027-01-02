@@ -1,0 +1,47 @@
+# PuppyPlace.ng
+
+> PuppyPlace.ng is a Nigerian pet marketplace and online pet store. Breeders, kennels and owners list dogs, puppies and other pets for sale or adoption, and the shop sells pet food, toys, grooming and health products. Prices are in Nigerian Naira (NGN, ₦).
+
+How it works:
+
+- Listing a pet is free. PuppyPlace looks over each listing before it goes live.
+- PuppyPlace is a listing platform. It does not own, inspect or guarantee the pets and does not verify sellers. The sale is between the buyer and the seller, who talk on WhatsApp.
+- Prices, ages and health details come from the seller. Listings change daily, so read the page for current prices and availability. A listing marked "Sold" or "Adopted" is no longer available.
+- Buyers should see the pet and its vaccination records before paying anything, including a deposit.
+
+## Pets for sale
+
+- [All pets](https://puppyplace.ng/pets.html): every current listing
+- [Dogs and puppies in Nigeria](https://puppyplace.ng/dogs-for-sale.html): listings, asking prices by breed and buying advice
+- [Dogs and puppies in Lagos](https://puppyplace.ng/dogs-for-sale-in-lagos.html)
+- [Cats and kittens in Nigeria](https://puppyplace.ng/cats-for-sale.html)
+- [Pets for adoption](https://puppyplace.ng/pets-for-adoption.html)
+
+Breed pages combine a breed guide with current listings. The address is `/<breed>-for-sale.html`, or `/<breed>-for-sale-in-<city>.html`:
+
+- [Lhasa Apso](https://puppyplace.ng/lhasa-apso-for-sale.html)
+- [German Shepherd](https://puppyplace.ng/german-shepherd-for-sale.html)
+- [American Eskimo](https://puppyplace.ng/american-eskimo-for-sale.html)
+- [Boerboel](https://puppyplace.ng/boerboel-for-sale.html)
+- [Cane Corso](https://puppyplace.ng/cane-corso-for-sale.html)
+- [Caucasian Shepherd](https://puppyplace.ng/caucasian-shepherd-for-sale.html)
+- [Rottweiler](https://puppyplace.ng/rottweiler-for-sale.html)
+
+## Guides
+
+- [How to buy a healthy puppy in Nigeria](https://puppyplace.ng/posts/how-to-buy-a-healthy-puppy-in-nigeria.html)
+- [How to identify a genuine dog breeder](https://puppyplace.ng/posts/how-to-identify-a-genuine-dog-breeder-nigeria.html)
+- [Where to buy puppies in Lagos](https://puppyplace.ng/posts/where-to-buy-puppies-in-lagos.html)
+- [Puppy vaccination schedule in Nigeria](https://puppyplace.ng/posts/puppy-vaccination-schedule-nigeria.html)
+- [Breeds and buying guides](https://puppyplace.ng/blog/breeds-buying.html)
+
+## Selling and shop
+
+- [Sell your dog](https://puppyplace.ng/sell-my-dog.html)
+- [Pet shop](https://puppyplace.ng/shop.html)
+
+## About and contact
+
+- [About](https://puppyplace.ng/about.html), [FAQs](https://puppyplace.ng/faq.html), [Terms](https://puppyplace.ng/terms.html), [Contact](https://puppyplace.ng/contact.html)
+- WhatsApp and phone: +234 815 674 0438. Email: hello@puppyplace.ng. Based in Lagos, Nigeria.
+- [Sitemap](https://puppyplace.ng/sitemap.xml)
