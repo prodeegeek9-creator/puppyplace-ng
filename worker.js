@@ -3382,63 +3382,119 @@ async function watermarkPet(env, ctx, id) {
 }
 
 /* ── STILL AVAILABLE ─────────────────────────────────────────────────────
- * Each live, unsold listing's seller gets a WhatsApp message one week after it
- * was posted, then two weeks, three weeks and so on: is it still available,
- * and a one-tap link to their listings to mark it sold or change it.
- * pets.availability_week is the last week asked about (supabase/
- * availability_featured.sql). Runs in the hourly job, only from
- * AVAILABILITY_FROM to AVAILABILITY_TO in Lagos, so nobody is messaged at
- * night: a listing whose week comes up overnight is asked about in the
- * morning. At most AVAILABILITY_BATCH a run (a log-in link, the message and
- * the mark each); the photo check then takes a smaller batch, so both stay
- * within the Workers free plan's 50 subrequests a run.
+ * Each seller with a live, unsold listing gets a WhatsApp message one week
+ * after it was posted, then two weeks, three weeks and so on: which of their
+ * pets are still available, and a one-tap link to their listings to mark one
+ * sold or change it. A seller with several listings gets one message that
+ * lists them all (what's left), at most once every AVAILABILITY_GAP_MS. Until
+ * a seller has joined the community, the message also invites them to it.
+ * pets.availability_week is the last week asked about and
+ * pets.availability_asked_at when (supabase/availability_featured.sql). Runs
+ * in the hourly job, only from AVAILABILITY_FROM to AVAILABILITY_TO in Lagos,
+ * so nobody is messaged at night: a listing whose week comes up overnight is
+ * asked about in the morning. At most AVAILABILITY_SUBREQUESTS a run (the
+ * reads, then a log-in link, the message and the marks for each seller); the
+ * photo check then takes a smaller batch, so both stay within the Workers free
+ * plan's 50 subrequests a run.
  */
 // Asked only between these hours in Lagos, in the hourly run (PHOTO_CHECK_CRON).
 const AVAILABILITY_FROM = 9;
 const AVAILABILITY_TO = 18;
-const AVAILABILITY_BATCH = 8; // 3 subrequests each, plus 2
+const AVAILABILITY_SUBREQUESTS = 26;
 const lagosHour = (now = Date.now()) => new Date(now + 3600e3).getUTCHours(); // Lagos is UTC+1, no summer time
 const WEEK_MS = 7 * 864e5;
+// A seller is messaged at most once in this long, however many listings they have.
+const AVAILABILITY_GAP_MS = 6 * 864e5;
 
-function stillAvailableMessage(pet, weeks, manageUrl) {
-  const what = pet.listing_type === 'adoption' ? 'still looking for a home' : 'still available';
-  const sold = pet.listing_type === 'adoption' ? 'adopted' : 'sold';
-  return [
-    `🐾 Hi${pet.breeder ? ` ${String(pet.breeder).split(/\s+/)[0]}` : ''}! Your *${pet.breed || pet.type || 'pet'}* has been on PuppyPlace for ${weeks === 1 ? 'a week' : `${weeks} weeks`}. Is it ${what}?`,
-    pet.slug ? `${SITE}/pets/${pet.slug}` : null,
+const weeksText = (w) => (w === 1 ? 'a week' : `${w} weeks`);
+const petLabel = (p) => p.breed || p.type || 'pet';
+
+// items: [{ p, weeks }] for one seller, oldest first.
+function stillAvailableMessage(items, manageUrl, inCommunity) {
+  const first = items.map(({ p }) => p.breeder).find(Boolean);
+  const hi = `🐾 Hi${first ? ` ${String(first).split(/\s+/)[0]}` : ''}!`;
+  const adoption = items.every(({ p }) => p.listing_type === 'adoption');
+  const sold = adoption ? 'adopted' : 'sold';
+  const lines = [];
+  if (items.length === 1) {
+    const { p, weeks } = items[0];
+    const what = p.listing_type === 'adoption' ? 'still looking for a home' : 'still available';
+    lines.push(`${hi} Your *${petLabel(p)}* has been on PuppyPlace for ${weeksText(weeks)}. Is it ${what}?`);
+    if (p.slug) lines.push(`${SITE}/pets/${p.slug}`);
+  } else {
+    lines.push(`${hi} Quick check on your ${items.length} pets on PuppyPlace. Which ones are still available?`);
+    items.forEach(({ p, weeks }, i) => lines.push(`${i + 1}. *${petLabel(p)}* (${weeksText(weeks)})${p.slug ? ` ${SITE}/pets/${p.slug}` : ''}`));
+  }
+  lines.push(
     '',
     `• ${sold === 'sold' ? 'Sold' : 'Adopted'}? Tap *Mark as ${sold}* so buyers stop asking.`,
     '• Price, age, photos or details changed? Tap *Edit* to update them.',
     manageUrl ? `Your listings: ${manageUrl}` : `Your listings: ${SITE}/my-listings.html`,
     '',
-    "Still available and nothing's changed? Then there's nothing to do 👍",
-  ].filter((l) => l !== null).join('\n');
+    items.length === 1
+      ? "Still available and nothing's changed? Then there's nothing to do 👍"
+      : "The ones still available with nothing changed? Leave them as they are 👍",
+  );
+  if (!inCommunity) {
+    lines.push(
+      '',
+      '🐶 Also, come and meet other pet owners in the PuppyPlace community. Ask questions, share photos of your pets, or start your own thread:',
+      `${SITE}/community.html`,
+    );
+  }
+  return lines.join('\n');
+}
+
+// The numbers of everyone who has joined the community (banned people too, so they are not invited again).
+async function communityPhones(env) {
+  const r = await sbJson(env, 'community_members?select=pp_accounts(phone)&limit=10000');
+  if (!r.ok || !Array.isArray(r.body)) return null; // not known: leave the invite out rather than guess
+  return new Set(r.body.map((m) => m.pp_accounts?.phone).filter(Boolean));
 }
 
 async function askStillAvailable(env, now = Date.now()) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) throw new Error('server not configured');
-  const pr = await sbJson(env, 'pets?active=eq.true&sold_at=is.null&select=id,slug,breed,type,breeder,listing_type,whatsapp,created_at,availability_week&order=created_at.asc&limit=2000');
+  const pr = await sbJson(env, 'pets?active=eq.true&sold_at=is.null&select=id,slug,breed,type,breeder,listing_type,whatsapp,created_at,availability_week,availability_asked_at&order=created_at.asc&limit=2000');
   if (!pr.ok) throw new Error(`could not list pets (${pr.status})`);
-  const due = pr.body
-    .map((p) => ({ p, weeks: Math.floor((now - Date.parse(p.created_at)) / WEEK_MS) }))
-    .filter(({ p, weeks }) => weeks >= 1 && weeks > (Number(p.availability_week) || 0));
-  if (!due.length) return { asked: 0, left: 0 };
-  const batch = due.slice(0, AVAILABILITY_BATCH);
   // The number the listing was sent from (WhatsApp-confirmed) when known, else the one buyers are given.
-  const ids = batch.map(({ p }) => encodeURIComponent(String(p.id)));
-  const ow = await sbJson(env, `pet_owners?pet_id=in.(${ids.join(',')})&select=pet_id,phone`);
+  const ow = await sbJson(env, 'pet_owners?select=pet_id,phone&limit=10000');
   const ownerOf = new Map((ow.ok && Array.isArray(ow.body) ? ow.body : []).map((o) => [String(o.pet_id), o.phone]));
-  let asked = 0;
-  for (const { p, weeks } of batch) {
-    const phone = ownerOf.get(String(p.id)) || phoneDigits(p.whatsapp);
+  let used = 2;
+  const sellers = new Map();
+  for (const p of pr.body) {
+    const weeks = Math.floor((now - Date.parse(p.created_at)) / WEEK_MS);
+    if (weeks < 1) continue;
+    const phone = ownerOf.get(String(p.id)) || phoneDigits(p.whatsapp) || null;
+    const key = phone || `pet:${p.id}`;
+    if (!sellers.has(key)) sellers.set(key, { phone, items: [] });
+    sellers.get(key).items.push({ p, weeks });
+  }
+  const due = [...sellers.values()].filter(({ items }) =>
+    items.some(({ p, weeks }) => weeks > (Number(p.availability_week) || 0)) &&
+    !items.some(({ p }) => p.availability_asked_at && now - Date.parse(p.availability_asked_at) < AVAILABILITY_GAP_MS));
+  if (!due.length) return { asked: 0, left: 0 };
+  const members = await communityPhones(env);
+  used++;
+  let asked = 0, done = 0;
+  for (const { phone, items } of due) {
+    const weekGroups = new Map();
+    for (const { p, weeks } of items) weekGroups.set(weeks, [...(weekGroups.get(weeks) || []), p.id]);
+    if (used + weekGroups.size + 2 > AVAILABILITY_SUBREQUESTS) break;
     // Marked first: a message that fails is not sent again every hour.
-    await sbJson(env, `pets?id=eq.${encodeURIComponent(String(p.id))}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ availability_week: weeks }) });
+    const at = new Date(now).toISOString();
+    for (const [weeks, ids] of weekGroups) {
+      await sbJson(env, `pets?id=in.(${ids.map((id) => encodeURIComponent(String(id))).join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ availability_week: weeks, availability_asked_at: at }) });
+      used++;
+    }
+    done++;
     if (!phone) continue;
     let link = null;
-    if (env.ADMIN_TOKEN_SECRET) link = await makeLoginLink(env, phone).catch(() => null);
-    if (await sendWhatsApp(env, { phone, text: stillAvailableMessage(p, weeks, link) })) asked++;
+    if (env.ADMIN_TOKEN_SECRET) { link = await makeLoginLink(env, phone).catch(() => null); used++; }
+    const inCommunity = members ? members.has(phone) : true;
+    if (await sendWhatsApp(env, { phone, text: stillAvailableMessage(items, link, inCommunity) })) asked++;
+    used++;
   }
-  return { asked, left: due.length - batch.length };
+  return { asked, left: due.length - done };
 }
 
 /* ── DOUBLE LISTINGS ─────────────────────────────────────────────────────

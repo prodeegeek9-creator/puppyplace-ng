@@ -11,9 +11,9 @@ alter table public.pets alter column updated_at set default now();
 create or replace function public.pets_touch() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if (to_jsonb(new) - array['updated_at','availability_week','photo_dupes','featured_until'])
+  if (to_jsonb(new) - array['updated_at','availability_week','availability_asked_at','photo_dupes','featured_until'])
      is distinct from
-     (to_jsonb(old) - array['updated_at','availability_week','photo_dupes','featured_until']) then
+     (to_jsonb(old) - array['updated_at','availability_week','availability_asked_at','photo_dupes','featured_until']) then
     new.updated_at := now();
   end if;
   return new;
